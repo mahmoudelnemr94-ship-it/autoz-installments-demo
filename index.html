@@ -96,6 +96,7 @@ nav a.on{color:#fff;background:var(--card2)}
 <nav id="nav">
 <a href="#/" data-k="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 3l9 8M5 10v10h14V10"/></svg>اليوم</a>
 <a href="#/customers" data-k="cust"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 5a3.5 3.5 0 0 1 0 7M18 14c2.5.5 3.5 2.5 3.5 6"/></svg>العملاء</a>
+<a href="#/reminders" data-k="rem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20a2 2 0 0 0 4 0"/></svg>تذكيرات</a>
 <a href="#/accounts" data-k="acc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 12h2m4 0h2M8 16h2m4 0h2"/></svg>الحساب</a>
 </nav>
 <script>
@@ -212,6 +213,21 @@ function vHome(){
   ${late.length?late.map(({c,i})=>`<a class="item" href="#/customer/${c.id}"><div class="row"><div><div class="nm">${esc(c.name)}</div><div class="veh">${esc(c.vehicle.model)} · ${i.lateCount} ${i.lateCount>2?'أقساط':(i.lateCount==2?'قسطين':'قسط')} · متأخر ${i.daysLate} يوم</div></div><div class="nm" style="color:var(--bad)">${fmt(i.overdue)}</div></div></a>`).join(''):'<div class="empty">مفيش متأخرين دلوقتي ✔</div>'}
   <div class="foot">كل الأرقام محسوبة من جداول الأقساط والدفعات المسجلة.</div>`;
 }
+let remDays=3;
+const waDue=(c,it)=>'https://wa.me/'+waNum(c.phone)+'?text='+encodeURIComponent('السلام عليكم يا '+c.name+'، تذكير ودي من معرض أوتو زد: قسط '+c.vehicle.model+' بقيمة '+fmt(it.rem)+' جنيه ميعاده '+fmtD(it.date)+'. ياريت تيجي المعرض ('+c.branch+') وتسدده. شكرًا لتعاملك معانا.');
+function vRem(){
+  const t=todayISO(),lim=iso(new Date(parse(t).getTime()+remDays*864e5));
+  S.reminded=S.reminded||{};
+  const L=[];S.customers.forEach(c=>{const i=info(c);if(i.status==='done')return;const it=i.items.find(x=>x.rem>0&&x.date>=t&&x.date<=lim);if(it)L.push({c,it})});
+  L.sort((a,b)=>a.it.date.localeCompare(b.it.date));
+  const sent=L.filter(x=>S.reminded[x.c.id+'|'+x.it.date]).length;
+  return `<div class="card"><div class="lbl">أقساط ميعادها خلال</div><div class="chips" style="margin:8px 0 0">${[2,3,5].map(n=>`<span class="chip ${remDays===n?'on':''}" data-rd="${n}">${n} أيام</span>`).join('')}</div></div>
+  <div class="sub" style="margin:0 2px 10px;color:var(--warn)">الإرسال يدوي في النسخة التجريبية: الزرار بيفتح واتساب برسالة جاهزة وانت اللي بتضغط إرسال. علامة «بعتّ» بتتسجل بإيدك وبتتحفظ في المتصفح ده بس. الأرقام تجريبية.</div>
+  <div class="row"><h2>العملاء المطلوب تذكيرهم</h2><span class="sub">اتبعت ${sent} من ${L.length}</span></div>
+  ${L.length?L.map(({c,it})=>{const k=c.id+'|'+it.date,done=S.reminded[k],dd=daysBetween(t,it.date);return `<div class="item" style="cursor:default"><div class="row"><div><div class="nm">${esc(c.name)}</div><div class="veh">${esc(c.vehicle.model)} · ${esc(c.branch)}</div></div><div style="text-align:left"><div class="nm">${fmt(it.rem)}</div><div class="sub">${dd===0?'النهارده':(dd===1?'بكرة':'بعد '+dd+' أيام')} · ${fmtDS(it.date)}</div></div></div>
+  <div class="row" style="margin-top:10px;gap:8px"><a class="btn" target="_blank" rel="noopener" href="${waDue(c,it)}" style="flex:1;text-align:center;text-decoration:none">ابعت على واتساب</a><button class="btn2" data-sent="${esc(k)}" style="${done?'color:var(--ok);border-color:var(--ok)':''}">${done?'بعتّ ✔ '+fmtDS(done):'بعتّ'}</button></div></div>`}).join(''):'<div class="empty">مفيش أقساط ميعادها في الفترة دي</div>'}
+  <div class="foot">بيظهر هنا اللي عليه قسط لسه ما اتسددش ومعاده من النهارده لحد ${remDays} أيام. المتأخرين في صفحة اليوم.</div>`;
+}
 let flt='all',q='';
 function vCust(){
   const A=all();const cnt=k=>A.filter(x=>k==='all'||x.i.status===k).length;
@@ -319,6 +335,7 @@ function render(){
   const h=location.hash||'#/';let k='home',html;
   if(h.startsWith('#/customers')){k='cust';html=vCust()}
   else if(h.startsWith('#/customer/')){k='cust';html=vCustomer(h.split('/')[2])}
+  else if(h.startsWith('#/reminders')){k='rem';html=vRem()}
   else if(h.startsWith('#/accounts')){k='acc';html=vAcc()}
   else html=vHome();
   const sc=window.scrollY;app.innerHTML=html;
@@ -328,7 +345,10 @@ function render(){
 }
 function bind(h){
   const $=s=>app.querySelector(s),$$=s=>app.querySelectorAll(s);
-  if(h.startsWith('#/customers')){
+  if(h.startsWith('#/reminders')){
+    $$('[data-rd]').forEach(b=>b.onclick=()=>{remDays=Number(b.dataset.rd);render()});
+    $$('[data-sent]').forEach(b=>b.onclick=()=>{S.reminded=S.reminded||{};const k=b.dataset.sent;if(S.reminded[k])delete S.reminded[k];else S.reminded[k]=todayISO();save();const y=window.scrollY;render();window.scrollTo(0,y)});
+  }else if(h.startsWith('#/customers')){
     $$('.chip').forEach(c=>c.onclick=()=>{flt=c.dataset.f;render()});
     const qi=$('#q');qi.oninput=()=>{q=qi.value.trim();const A=all().filter(x=>(flt==='all'||x.i.status===flt)&&(!q||hit(x.c)));$('#list').innerHTML=A.length?A.map(x=>custCard(x.c,x.i)).join(''):'<div class="empty">مفيش نتايج</div>'};
   }else if(h.startsWith('#/customer/')){
