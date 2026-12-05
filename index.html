@@ -134,6 +134,8 @@ function seed(){
     {n:'عماد حسن',ph:'01000000007',br:'ديرب نجم',g:'حسن مصطفى (الأب)',kind:'ميكروباص',model:'ميتسوبيشي L300',yr:2016,price:720000,down:200000,months:26,day:2,ago:3,behind:0,cost:575000},
     {n:'وليد شعبان',ph:'01000000008',br:'العاشر من رمضان',g:'شعبان وليد (الأب)',kind:'سيارة',model:'سكودا أوكتافيا',yr:2020,price:1100000,down:300000,months:32,day:3,ago:4,behind:0,cost:null}
   ];
+  const rel=k=>((now.getDate()+k-1)%28)+1;
+  [[3,1],[6,2],[7,4]].forEach(([ix,k])=>{defs[ix].day=rel(k)});
   const customers=defs.map((d,i)=>{
     const monthly=(d.price-d.down)/d.months;
     const c={id:'c'+(i+1),name:d.n,phone:d.ph,branch:d.br,guarantor:d.g,
@@ -151,12 +153,12 @@ function seed(){
   const ex=[['إيجار المعرض (ديرب نجم)','إيجار',18000,2],['إيجار المعرض (العاشر من رمضان)','إيجار',22000,2],['مرتبات الموظفين','مرتبات',36000,1],['إعلانات فيسبوك','إعلانات',6500,3],['صيانة وتجهيز سيارات للبيع','صيانة',9200,3],['كهرباء ومياه وإنترنت','مصاريف',3100,2],['بنزين ونقل سيارات','مصاريف',2400,3]];
   const expenses=[];
   [0,-1].forEach(mo=>{const mm=m+mo;ex.forEach(e=>{let day=e[3];let dt=addMonths(y,mm,0,day);if(dt>t)return;expenses.push({id:nid(),date:dt,cat:e[1],desc:e[0],amount:e[2]})})});
-  return {v:1,gen:t,customers,expenses};
+  return {v:2,gen:t,customers,expenses};
 }
 let S;
 function load(){
   try{S=JSON.parse(localStorage.getItem(KEY));}catch(e){S=null}
-  if(!S||!S.customers||daysBetween(S.gen,todayISO())>25){S=seed();save();}
+  if(!S||!S.customers||S.v!==2||daysBetween(S.gen,todayISO())>25){S=seed();save();}
 }
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 
