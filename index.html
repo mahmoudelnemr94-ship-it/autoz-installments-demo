@@ -111,6 +111,8 @@ const fmtDS=s=>{const d=parse(s);return d.getDate()+' '+MONTHS[d.getMonth()]};
 const daysBetween=(a,b)=>Math.round((parse(b)-parse(a))/864e5);
 const addMonths=(y,m,k,day)=>{const t=y*12+m+k;return (Math.floor(t/12))+'-'+pad(t%12+1)+'-'+pad(day)};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const normQ=s=>String(s??'').replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).toLowerCase().replace(/\s+/g,' ').trim();
+const hit=c=>{const w=normQ(q).split(' ');const hay=normQ([c.name,c.vehicle.model,c.phone,c.guarantor].join(' '));return w.every(t=>hay.includes(t))};
 const toNum=s=>{const m={'٠':0,'١':1,'٢':2,'٣':3,'٤':4,'٥':5,'٦':6,'٧':7,'٨':8,'٩':9};return Number(String(s).replace(/[٠-٩]/g,c=>m[c]).replace(/[,٬\s]/g,'').replace('٫','.'))};
 let uid=Date.now();const nid=()=>'x'+(uid++);
 
@@ -208,8 +210,8 @@ function vHome(){
 let flt='all',q='';
 function vCust(){
   const A=all();const cnt=k=>A.filter(x=>k==='all'||x.i.status===k).length;
-  const L=A.filter(x=>(flt==='all'||x.i.status===flt)&&(!q||(x.c.name+x.c.vehicle.model).includes(q)));
-  return `<input class="search" id="q" placeholder="ابحث باسم العميل أو العربية" value="${esc(q)}">
+  const L=A.filter(x=>(flt==='all'||x.i.status===flt)&&(!q||hit(x.c)));
+  return `<input class="search" id="q" placeholder="ابحث بالاسم أو العربية أو الموبايل" value="${esc(q)}">
   <div class="chips">${[['all','الكل'],['late','متأخر'],['ok','منتظم'],['done','خلص']].map(([k,l])=>`<span class="chip ${flt===k?'on':''}" data-f="${k}">${l} (${cnt(k)})</span>`).join('')}</div>
   <div id="list">${L.length?L.map(x=>custCard(x.c,x.i)).join(''):'<div class="empty">مفيش نتايج</div>'}</div>`;
 }
@@ -308,7 +310,7 @@ function bind(h){
   const $=s=>app.querySelector(s),$$=s=>app.querySelectorAll(s);
   if(h.startsWith('#/customers')){
     $$('.chip').forEach(c=>c.onclick=()=>{flt=c.dataset.f;render()});
-    const qi=$('#q');qi.oninput=()=>{q=qi.value.trim();const A=all().filter(x=>(flt==='all'||x.i.status===flt)&&(!q||(x.c.name+x.c.vehicle.model).includes(q)));$('#list').innerHTML=A.length?A.map(x=>custCard(x.c,x.i)).join(''):'<div class="empty">مفيش نتايج</div>'};
+    const qi=$('#q');qi.oninput=()=>{q=qi.value.trim();const A=all().filter(x=>(flt==='all'||x.i.status===flt)&&(!q||hit(x.c)));$('#list').innerHTML=A.length?A.map(x=>custCard(x.c,x.i)).join(''):'<div class="empty">مفيش نتايج</div>'};
   }else if(h.startsWith('#/customer/')){
     const c=S.customers.find(x=>x.id===h.split('/')[2]);const pb=$('#payBtn');if(pb)pb.onclick=()=>payModal(c);
     $$('[data-del]').forEach(b=>b.onclick=()=>{if(confirm('تحذف الدفعة دي؟')){c.payments=c.payments.filter(p=>p.id!==b.dataset.del);save();render()}});
