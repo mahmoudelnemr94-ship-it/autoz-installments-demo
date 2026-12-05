@@ -82,6 +82,7 @@ nav a.on{color:#fff;background:var(--card2)}
 .pv .in{font-size:17px;padding:8px;width:150px;display:inline-block}
 .empty{color:var(--mut);text-align:center;padding:20px}
 .foot{color:var(--mut);font-size:13px;text-align:center;margin:20px 0}
+@media print{body>*:not(.modal){display:none!important}.modal{position:static!important;background:#fff!important;display:block!important;padding:0!important}.sheet{background:#fff!important;color:#000!important;border:0!important;box-shadow:none!important;max-width:100%!important;position:static!important;transform:none!important}.sheet *{color:#000!important}.noprint{display:none!important}}
 </style>
 </head>
 <body>
@@ -114,6 +115,8 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const normQ=s=>String(s??'').replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).toLowerCase().replace(/\s+/g,' ').trim();
 const hit=c=>{const w=normQ(q).split(' ');const hay=normQ([c.name,c.vehicle.model,c.phone,c.guarantor].join(' '));return w.every(t=>hay.includes(t))};
 const toNum=s=>{const m={'٠':0,'١':1,'٢':2,'٣':3,'٤':4,'٥':5,'٦':6,'٧':7,'٨':8,'٩':9};return Number(String(s).replace(/[٠-٩]/g,c=>m[c]).replace(/[,٬\s]/g,'').replace('٫','.'))};
+const waNum=p=>{p=String(p).replace(/\D/g,'');return p.startsWith('0')?'2'+p:p};
+const waRemind=(c,i)=>'https://wa.me/'+waNum(c.phone)+'?text='+encodeURIComponent('السلام عليكم يا '+c.name+'، تذكير ودي: عليك '+i.lateCount+' '+(i.lateCount>2?'أقساط':(i.lateCount==2?'قسطين':'قسط'))+' متأخرة بإجمالي '+fmt(i.overdue)+' جنيه على '+c.vehicle.model+'. ياريت نتواصل لتسوية الدفعة. شكرًا.');
 let uid=Date.now();const nid=()=>'x'+(uid++);
 
 /* ---------- sample data ---------- */
@@ -203,6 +206,8 @@ function vHome(){
    <div class="bar"><i style="width:${pct}%"></i></div><div class="sub" style="margin-top:6px">اتسدد منه ${pct}% · لسه ${fmt(dueRem)} ج.م</div></div>
   <div class="card ok big"><span class="lbl">اتحصّل الشهر ده</span><span class="num">${fmt(coll)}<span class="cur">ج.م</span></span><span class="sub">كل الدفعات المسجلة بتاريخ الشهر ده</span></div>
   <div class="card bad big"><span class="lbl">إجمالي المتأخر</span><span class="num">${fmt(overdue)}<span class="cur">ج.م</span></span><span class="sub">${late.length} عملاء متأخرين</span></div>
+  <h2>حسب الفرع</h2>
+  <div class="card">${[...new Set(A.map(x=>x.c.branch))].map(b=>{const L=A.filter(x=>x.c.branch===b);const rem=L.reduce((s,x)=>s+x.i.remaining,0),ov=L.reduce((s,x)=>s+x.i.overdue,0);return `<div class="pv"><div class="row"><b>${esc(b)}</b><span class="sub">${L.length} عملاء</span></div><div class="row" style="margin-top:6px"><span class="sub">المتبقي ${fmt(rem)}</span><b class="${ov>0?'neg':'pos'}">${ov>0?'متأخر '+fmt(ov):'مفيش متأخر'}</b></div></div>`}).join('')}</div>
   <h2>المتأخرين دلوقتي</h2>
   ${late.length?late.map(({c,i})=>`<a class="item" href="#/customer/${c.id}"><div class="row"><div><div class="nm">${esc(c.name)}</div><div class="veh">${esc(c.vehicle.model)} · ${i.lateCount} ${i.lateCount>2?'أقساط':(i.lateCount==2?'قسطين':'قسط')} · متأخر ${i.daysLate} يوم</div></div><div class="nm" style="color:var(--bad)">${fmt(i.overdue)}</div></div></a>`).join(''):'<div class="empty">مفيش متأخرين دلوقتي ✔</div>'}
   <div class="foot">كل الأرقام محسوبة من جداول الأقساط والدفعات المسجلة.</div>`;
@@ -230,10 +235,10 @@ function vCustomer(id){
    <div class="kv"><div><span>السعر الكلي</span><b>${fmt(c.price)}</b></div><div><span>المقدم</span><b>${fmt(c.down)}</b></div><div><span>القسط الشهري</span><b>${fmt(c.monthly)}</b></div><div><span>المدة</span><b>${c.months} شهر</b></div></div></div>
   <div class="card silver"><div class="kv" style="margin:0"><div><span>المدفوع</span><b class="pos">${fmt(i.paid)}</b></div><div><span>المتبقي</span><b>${fmt(i.remaining)}</b></div></div>
    <div class="bar"><i style="width:${pct}%"></i></div><div class="sub" style="margin-top:6px">سدد ${pct}% من السعر</div>
-   ${i.overdue>0?`<div class="num" style="font-size:24px;color:var(--bad);margin-top:8px">متأخر ${fmt(i.overdue)} ج.م · ${i.daysLate} يوم</div>`:''}</div>
+   ${i.overdue>0?`<div class="num" style="font-size:24px;color:var(--bad);margin-top:8px">متأخر ${fmt(i.overdue)} ج.م · ${i.daysLate} يوم</div><a class="btn2 wa-rem" target="_blank" rel="noopener" href="${waRemind(c,i)}" style="display:block;text-align:center;margin-top:10px;text-decoration:none;color:inherit">ذكّره على واتساب</a><div class="sub" style="margin-top:4px">الرقم تجريبي، الرسالة بتتفتح جاهزة قبل ما تتبعت.</div>`:''}</div>
   <h2>جدول الأقساط</h2><div class="card" style="padding:6px 12px"><table class="sched">${rows}</table>
    <div class="row" style="padding-top:10px;border-top:1px solid var(--line);margin-top:4px"><span class="lbl">مجموع الجدول</span><b>${fmt(i.items.reduce((s,x)=>s+x.amount,0))}</b></div></div>
-  <h2>الدفعات المسجلة</h2><div class="card">${pays.map(p=>`<div class="pv row"><div><b>${fmt(p.amount)} ج.م</b><div class="sub">${fmtD(p.date)}${p.note?' · '+esc(p.note):''}</div></div><button class="link" data-del="${p.id}">حذف</button></div>`).join('')}</div>
+  <h2>الدفعات المسجلة</h2><div class="card">${pays.map(p=>`<div class="pv row"><div><b>${fmt(p.amount)} ج.م</b><div class="sub">${fmtD(p.date)}${p.note?' · '+esc(p.note):''}</div></div><div><button class="link" data-rc="${p.id}">إيصال</button> <button class="link" data-del="${p.id}">حذف</button></div></div>`).join('')}</div>
   ${i.status==='done'?'<div class="card b-done" style="text-align:center;font-weight:800;font-size:20px">العميل خلّص كل أقساطه ✔</div><div style="height:80px"></div>':'<div style="height:90px"></div><button class="cta" id="payBtn">تسجيل دفعة</button>'}`;
 }
 function vAcc(){
@@ -266,6 +271,21 @@ let accM={y:new Date().getFullYear(),m:new Date().getMonth()};
 /* ---------- modals ---------- */
 function modal(html){const d=document.createElement('div');d.className='modal';d.innerHTML='<div class="sheet">'+html+'</div>';d.addEventListener('click',e=>{if(e.target===d)d.remove()});document.body.appendChild(d);return d}
 function toast(msg){const t=document.createElement('div');t.className='toast';t.textContent=msg;document.body.appendChild(t);setTimeout(()=>t.remove(),2400)}
+function receiptModal(c,p){
+  if(!p)return;const i=info(c);
+  const d=modal(`<div class="receipt"><h3 style="text-align:center;margin:0 0 4px">إيصال استلام دفعة</h3><div class="sub" style="text-align:center;margin-bottom:12px">نسخة تجريبية، مش مستند رسمي</div>
+  <div class="pv row"><span class="sub">العميل</span><b>${esc(c.name)}</b></div>
+  <div class="pv row"><span class="sub">العربية</span><b>${esc(c.vehicle.model)} ${c.vehicle.year}</b></div>
+  <div class="pv row"><span class="sub">الفرع</span><b>${esc(c.branch)}</b></div>
+  <div class="pv row"><span class="sub">التاريخ</span><b>${fmtD(p.date)}</b></div>
+  <div class="pv row"><span class="sub">البيان</span><b>${esc(p.note||'دفعة')}</b></div>
+  <div class="pv row"><span class="sub">المبلغ المستلم</span><b style="font-size:22px">${fmt(p.amount)} ج.م</b></div>
+  <div class="pv row"><span class="sub">إجمالي المدفوع لحد الآن</span><b>${fmt(i.paid)} ج.م</b></div>
+  <div class="pv row"><span class="sub">المتبقي</span><b>${fmt(i.remaining)} ج.م</b></div>
+  <div class="sub" style="margin-top:18px">توقيع المستلم: ____________</div></div>
+  <div class="noprint" style="display:flex;gap:10px;margin-top:14px"><button class="btn" id="rcPrint" style="flex:1">طباعة</button><button class="btn2" id="rcClose">إغلاق</button></div>`);
+  d.querySelector('#rcPrint').onclick=()=>window.print();d.querySelector('#rcClose').onclick=()=>d.remove();
+}
 function payModal(c){
   const i=info(c);const sug=Math.min(i.remaining,i.items.find(x=>x.rem>0).rem);
   const d=modal(`<h3>تسجيل دفعة</h3><div class="sub">${esc(c.name)} · المتبقي ${fmt(i.remaining)} ج.م</div>
@@ -313,6 +333,7 @@ function bind(h){
     const qi=$('#q');qi.oninput=()=>{q=qi.value.trim();const A=all().filter(x=>(flt==='all'||x.i.status===flt)&&(!q||hit(x.c)));$('#list').innerHTML=A.length?A.map(x=>custCard(x.c,x.i)).join(''):'<div class="empty">مفيش نتايج</div>'};
   }else if(h.startsWith('#/customer/')){
     const c=S.customers.find(x=>x.id===h.split('/')[2]);const pb=$('#payBtn');if(pb)pb.onclick=()=>payModal(c);
+    $$('[data-rc]').forEach(b=>b.onclick=()=>receiptModal(c,c.payments.find(p=>p.id===b.dataset.rc)));
     $$('[data-del]').forEach(b=>b.onclick=()=>{if(confirm('تحذف الدفعة دي؟')){c.payments=c.payments.filter(p=>p.id!==b.dataset.del);save();render()}});
   }else if(h.startsWith('#/accounts')){
     $('#pm').onclick=()=>{accM=accM.m==0?{y:accM.y-1,m:11}:{y:accM.y,m:accM.m-1};render()};
