@@ -83,6 +83,7 @@ nav a.on{color:#fff;background:var(--card2)}
 .empty{color:var(--mut);text-align:center;padding:20px}
 .foot{color:var(--mut);font-size:13px;text-align:center;margin:20px 0}
 @media print{body>*:not(.modal){display:none!important}.modal{position:static!important;background:#fff!important;display:block!important;padding:0!important}.sheet{background:#fff!important;color:#000!important;border:0!important;box-shadow:none!important;max-width:100%!important;position:static!important;transform:none!important}.sheet *{color:#000!important}.noprint{display:none!important}}
+.sheet{max-height:92dvh;overflow-y:auto}nav a{font-size:12px}.row>*{min-width:0}
 </style>
 </head>
 <body>
@@ -97,6 +98,7 @@ nav a.on{color:#fff;background:var(--card2)}
 <a href="#/" data-k="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 3l9 8M5 10v10h14V10"/></svg>اليوم</a>
 <a href="#/customers" data-k="cust"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 5a3.5 3.5 0 0 1 0 7M18 14c2.5.5 3.5 2.5 3.5 6"/></svg>العملاء</a>
 <a href="#/reminders" data-k="rem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20a2 2 0 0 0 4 0"/></svg>تذكيرات</a>
+<a href="#/cheques" data-k="ch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M5 10h14M5 14h6"/></svg>شيكات</a>
 <a href="#/accounts" data-k="acc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 12h2m4 0h2M8 16h2m4 0h2"/></svg>الحساب</a>
 </nav>
 <script>
@@ -216,6 +218,11 @@ function vHome(){
   <div class="foot">كل الأرقام محسوبة من جداول الأقساط والدفعات المسجلة.</div>`;
 }
 let remDays=3;
+function lateReminders(){
+ const L=all().filter(x=>x.i.overdue>0).sort((a,b)=>b.i.daysLate-a.i.daysLate);
+ return `<h2 id="lateTitle">المتأخرين (${L.length})</h2><p class="sub">متابعة يدوية. علامة بعتّ مش إثبات إرسال أو سداد.</p>${L.map(({c,i})=>{const k='late|'+c.id+'|'+i.items.find(x=>x.rem>0).date;return `<div class="item"><div class="nm">${esc(c.name)}</div><div class="veh">${esc(c.branch)} · متأخر ${i.daysLate} يوم</div><b class="neg">${fmt(i.overdue)} ج.م</b><div class="row" style="margin-top:10px;flex-wrap:wrap"><a class="btn2" style="color:inherit;text-decoration:none" href="${waRemind(c,i)}" target="_blank" rel="noopener">تذكير واتساب</a><button class="btn2" data-sent="${esc(k)}">${S.reminded[k]?'بعتّ ✔':'بعتّ'}</button><a href="#/customer/${c.id}" class="sub">ملف العميل</a></div></div>`}).join('')||'<div class="empty">مفيش متأخرين</div>'}`;
+}
+
 const waDue=(c,it)=>'https://wa.me/'+waNum(c.phone)+'?text='+encodeURIComponent('السلام عليكم يا '+c.name+'، تذكير ودي من معرض أوتو زد: قسط '+c.vehicle.model+' بقيمة '+fmt(it.rem)+' جنيه ميعاده '+fmtD(it.date)+'. ياريت تيجي المعرض ('+c.branch+') وتسدده. شكرًا لتعاملك معانا.');
 function vRem(){
   const t=todayISO(),lim=iso(new Date(parse(t).getTime()+remDays*864e5));
@@ -228,7 +235,22 @@ function vRem(){
   <div class="row"><h2>العملاء المطلوب تذكيرهم</h2><span class="sub">اتبعت ${sent} من ${L.length}</span></div>
   ${L.length?L.map(({c,it})=>{const k=c.id+'|'+it.date,done=S.reminded[k],dd=daysBetween(t,it.date);return `<div class="item" style="cursor:default"><div class="row"><div><div class="nm">${esc(c.name)}</div><div class="veh">${esc(c.vehicle.model)} · ${esc(c.branch)}</div></div><div style="text-align:left"><div class="nm">${fmt(it.rem)}</div><div class="sub">${dd===0?'النهارده':(dd===1?'بكرة':'بعد '+dd+' أيام')} · ${fmtDS(it.date)}</div></div></div>
   <div class="row" style="margin-top:10px;gap:8px"><a class="btn" target="_blank" rel="noopener" href="${waDue(c,it)}" style="flex:1;text-align:center;text-decoration:none">ابعت على واتساب</a><button class="btn2" data-sent="${esc(k)}" style="${done?'color:var(--ok);border-color:var(--ok)':''}">${done?'بعتّ ✔ '+fmtDS(done):'بعتّ'}</button></div></div>`}).join(''):'<div class="empty">مفيش أقساط ميعادها في الفترة دي</div>'}
-  <div class="foot">بيظهر هنا اللي عليه قسط لسه ما اتسددش ومعاده من النهارده لحد ${remDays} أيام. المتأخرين في صفحة اليوم.</div>`;
+  <div class="foot">بيظهر هنا اللي عليه قسط لسه ما اتسددش ومعاده من النهارده لحد ${remDays} أيام.</div>${lateReminders()}`;
+}
+const chequeStates={pending:'قيد التحصيل',collected:'اتحصّل',bounced:'مرتجع'};
+let chequeFilter='all';
+function vCheques(){
+ const L=(S.cheques||[]).filter(c=>chequeFilter==='all'||(chequeFilter==='late'?c.status==='pending'&&c.date<todayISO():c.status===chequeFilter)).slice().sort((a,b)=>a.date.localeCompare(b.date));
+ const pending=(S.cheques||[]).filter(c=>c.status==='pending').reduce((a,c)=>a+c.amount,0);
+ return `<div class="row"><h2>متابعة الشيكات</h2><button class="btn2" id="newCheque">+ شيك</button></div><div class="sub">سجل تجريبي محفوظ في المتصفح فقط. تغيير الحالة لا يسجل دفعة على حساب العميل. سجل الدفعة من ملفه بعد تأكيد التحصيل.</div><div class="card" style="margin-top:12px">قيد التحصيل: <b>${fmt(pending)} ج.م</b></div><div class="chips">${[['all','الكل'],['pending','قيد التحصيل'],['late','متأخر'],['collected','اتحصّل'],['bounced','مرتجع']].map(([k,v])=>`<button class="chip ${chequeFilter===k?'on':''}" data-cf="${k}">${v}</button>`).join('')}</div>${L.map(c=>{const who=S.customers.find(x=>x.id===c.customer);return `<div class="card"><div class="nm">${esc(who?.name||'عميل غير موجود')}</div><div class="sub">شيك ${esc(c.number)} · ${esc(c.bank)}</div><div class="row" style="margin:10px 0"><b>${fmt(c.amount)} ج.م</b><span class="${c.status==='pending'&&c.date<todayISO()?'neg':'sub'}">${fmtD(c.date)}</span></div><label class="sub">حالة الشيك<select class="in sm" data-cs="${esc(c.id)}">${Object.entries(chequeStates).map(([k,v])=>`<option value="${k}" ${k===c.status?'selected':''}>${v}</option>`).join('')}</select></label></div>`}).join('')||'<div class="empty">مفيش شيكات في القائمة دي. أضف شيك تجريبي.</div>'}`;
+}
+function addCheque(){
+ const d=modal(`<h3>إضافة شيك تجريبي</h3><form id="chequeForm"><label class="f">العميل<select id="chCustomer" class="in sm">${S.customers.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></label><label class="f">رقم الشيك<input id="chNumber" class="in sm" required maxlength="40"></label><label class="f">البنك<input id="chBank" class="in sm" required maxlength="80"></label><label class="f">المبلغ<input id="chAmount" class="in sm" inputmode="decimal" required></label><label class="f">تاريخ الاستحقاق<input id="chDate" class="in sm" type="date" required value="${todayISO()}"></label><div class="err" id="chError"></div><div class="row"><button class="btn" type="submit">حفظ الشيك</button><button class="btn2" id="chCancel" type="button">إلغاء</button></div></form>`);
+ d.querySelector('#chCancel').onclick=()=>d.remove();
+ d.querySelector('form').onsubmit=e=>{e.preventDefault();const get=id=>d.querySelector('#'+id).value.trim();const amount=toNum(get('chAmount')),number=get('chNumber'),bank=get('chBank'),date=get('chDate');const err=d.querySelector('#chError');
+ if(!Number.isFinite(amount)||amount<=0||!number||!bank||!date){err.textContent='راجع المبلغ والبيانات المطلوبة';return}
+ if((S.cheques||[]).some(c=>c.number===number&&c.bank===bank)){err.textContent='رقم الشيك مسجل لنفس البنك بالفعل';return}
+ S.cheques=S.cheques||[];S.cheques.push({id:nid(),customer:get('chCustomer'),number,bank,amount,date,status:'pending'});save();d.remove();render();};
 }
 let flt='all',q='';
 function vCust(){
@@ -338,6 +360,7 @@ function render(){
   if(h.startsWith('#/customers')){k='cust';html=vCust()}
   else if(h.startsWith('#/customer/')){k='cust';html=vCustomer(h.split('/')[2])}
   else if(h.startsWith('#/reminders')){k='rem';html=vRem()}
+  else if(h.startsWith('#/cheques')){k='ch';html=vCheques()}
   else if(h.startsWith('#/accounts')){k='acc';html=vAcc()}
   else html=vHome();
   const sc=window.scrollY;app.innerHTML=html;
@@ -347,7 +370,11 @@ function render(){
 }
 function bind(h){
   const $=s=>app.querySelector(s),$$=s=>app.querySelectorAll(s);
-  if(h.startsWith('#/reminders')){
+  if(h.startsWith('#/cheques')){
+    $('#newCheque').onclick=addCheque;
+    $$('[data-cf]').forEach(b=>b.onclick=()=>{chequeFilter=b.dataset.cf;render()});
+    $$('[data-cs]').forEach(b=>b.onchange=()=>{const c=S.cheques.find(c=>c.id===b.dataset.cs);if(c&&chequeStates[b.value]){c.status=b.value;save();render()}});
+  }else if(h.startsWith('#/reminders')){
     $$('[data-rd]').forEach(b=>b.onclick=()=>{remDays=Number(b.dataset.rd);render()});
     $$('[data-sent]').forEach(b=>b.onclick=()=>{S.reminded=S.reminded||{};const k=b.dataset.sent;if(S.reminded[k])delete S.reminded[k];else S.reminded[k]=todayISO();save();const y=window.scrollY;render();window.scrollTo(0,y)});
   }else if(h.startsWith('#/customers')){
