@@ -115,7 +115,7 @@ const fmtDS=s=>{const d=parse(s);return d.getDate()+' '+MONTHS[d.getMonth()]};
 const daysBetween=(a,b)=>Math.round((parse(b)-parse(a))/864e5);
 const addMonths=(y,m,k,day)=>{const t=y*12+m+k;return (Math.floor(t/12))+'-'+pad(t%12+1)+'-'+pad(day)};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const normQ=s=>String(s??'').replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).toLowerCase().replace(/\s+/g,' ').trim();
+const normQ=s=>String(s??'').replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/[\u064B-\u0652\u0670\u0640]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
 const hit=c=>{const w=normQ(q).split(' ');const hay=normQ([c.name,c.vehicle.model,c.phone,c.guarantor].join(' '));return w.every(t=>hay.includes(t))};
 const toNum=s=>{const m={'٠':0,'١':1,'٢':2,'٣':3,'٤':4,'٥':5,'٦':6,'٧':7,'٨':8,'٩':9};return Number(String(s).replace(/[٠-٩]/g,c=>m[c]).replace(/[,٬\s]/g,'').replace('٫','.'))};
 const waNum=p=>{p=String(p).replace(/\D/g,'');return p.startsWith('0')?'2'+p:p};
