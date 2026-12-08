@@ -747,7 +747,7 @@ const DOC_CSS='*{box-sizing:border-box}@page{size:A4 portrait;margin:0}body{marg
  '.dsec{border:1px solid #000;font-weight:800;font-size:10.5px;text-align:center;padding:0 0 1px;margin:7px 0 3px}'+
  '.ln{display:flex;align-items:flex-end;gap:5px;margin:3px 0;font-size:11px}'+
  '.ln>b{font-weight:800;white-space:nowrap}'+
- '.fl{flex:1;border-bottom:1px dotted #000;min-height:15px;padding:0 4px;font-weight:700;min-width:22px}'+
+ '.fl{display:inline-block;border-bottom:1px dotted #000;min-width:14mm;padding:0 4px;font-weight:700;vertical-align:bottom}'+'.ln .fl{flex:1;min-width:22px;min-height:15px}'+
  '.p{margin:3px 0;text-align:justify;line-height:1.95}'+
  '.sig{display:flex;justify-content:space-between;gap:10px;margin-top:16px;font-size:10.5px}'+
  '.sig>div{flex:1;text-align:center}'+
@@ -818,23 +818,23 @@ const DOC_BIA='<div class="dtop"><span>عملية بيع اقساط شهرية</
  '<div class="ln"><b>ملاحظات /</b><span class="fl"></span></div>'+
  '<div class="sig"><div><b>المشتري</b><div class="l">توقيع العميل /</div></div><div><b>مسؤل البيعة</b><div class="l">التوقيع /</div></div><div><b>المدير المسؤل</b><div class="l">التوقيع /</div></div><div><b>ختم الشركة</b><div class="l" style="height:16mm"></div></div></div>';
 const DOC_IQ='<div class="dtitle">إقرار استلام سيارة</div>'+
- '<div class="p">أقر أنا الموقع أدناه / <span class="fl" style="display:inline-block;min-width:60mm">{{name}}</span> &nbsp; بطاقة رقم قومي/ <span class="fl" style="display:inline-block;min-width:45mm">{{nid}}</span></div>'+
- '<div class="p">المقيم في/ <span class="fl" style="display:inline-block;min-width:120mm">{{addr}}</span></div>'+
- '<div class="p">بأنني استلمت السيارة ماركة/ <span class="fl" style="display:inline-block;min-width:30mm">{{kind}}</span> موديل/ <span class="fl" style="display:inline-block;min-width:24mm">{{model}}</span> رقم/ <span class="fl" style="display:inline-block;min-width:26mm">{{plate}}</span></div>'+
- '<div class="p">شاسيه/ <span class="fl" style="display:inline-block;min-width:55mm">{{vin}}</span> موتور/ <span class="fl" style="display:inline-block;min-width:45mm">{{engine}}</span> اللون/ <span class="fl" style="display:inline-block;min-width:26mm">{{color}}</span></div>'+
+ '<div class="p">أقر أنا الموقع أدناه / <span class="fl" style="min-width:55mm">{{name}}</span> &nbsp; بطاقة رقم قومي/ <span class="fl">{{nid}}</span></div>'+
+ '<div class="p">المقيم في/ <span class="fl">{{addr}}</span></div>'+
+ '<div class="p">بأنني استلمت السيارة ماركة/ <span class="fl">{{kind}}</span> موديل/ <span class="fl">{{model}}</span> رقم/ <span class="fl">{{plate}}</span></div>'+
+ '<div class="p">شاسيه/ <span class="fl">{{vin}}</span> موتور/ <span class="fl">{{engine}}</span> اللون/ <span class="fl">{{color}}</span></div>'+
  '<div class="p">من شركة الزيات موتورز لتجارة السيارات ويمثلها م/ خالد احمد السيد محمد &nbsp;&nbsp; يوم/ ...................... &nbsp;&nbsp; الموافق/ .................................</div>'+
  '<div class="p">{{iq1}}</div><div class="p">{{iq2}}</div><div class="p">{{iq3}}</div>'+
  '<div class="sig"><div><b>الشهود</b><div class="l">الاسم/</div><div class="l">التوقيع/</div></div><div><b>المقر بما فيه</b><div class="l">الاسم/</div><div class="l">التوقيع/</div></div></div>';
 const DOC_AQD='<div class="dtitle">عقد بيع سيارة</div>'+
  '<div class="p" style="text-align:center;font-weight:800">{{aqdTitle}}</div>'+
  '<div class="p">أنه في يوم ........................... الموافق &nbsp;&nbsp;&nbsp;/&nbsp;&nbsp;&nbsp;/&nbsp;٢٠٠</div>'+
- '<div class="p">أولاً: باع السيد / <span class="fl" style="display:inline-block;min-width:90mm">{{seller}}</span></div>'+
- '<div class="p">وعنوانه / <span class="fl" style="display:inline-block;min-width:140mm">{{sellerAddr}}</span></div>'+
- '<div class="p">إلى السيد / <span class="fl" style="display:inline-block;min-width:60mm">{{name}}</span> رقم <span class="fl" style="display:inline-block;min-width:35mm">{{nid}}</span> : موبيل <span class="fl" style="display:inline-block;min-width:30mm">{{phone}}</span></div>'+
- '<div class="p">وعنوانه / <span class="fl" style="display:inline-block;min-width:140mm">{{addr}}</span></div>'+
- '<div class="p">سيارة ماركة : <span class="fl" style="display:inline-block;min-width:32mm">{{kind}}</span> رقم : <span class="fl" style="display:inline-block;min-width:28mm">{{plate}}</span> موديل : <span class="fl" style="display:inline-block;min-width:24mm">{{model}}</span></div>'+
- '<div class="p">موتور رقم : <span class="fl" style="display:inline-block;min-width:45mm">{{engine}}</span> شاسية رقم : <span class="fl" style="display:inline-block;min-width:45mm">{{vin}}</span> اللون : <span class="fl" style="display:inline-block;min-width:24mm">{{color}}</span></div>'+
- '<div class="p">ثانياً: وذلك نظير ثمن وقدره : <span class="fl" style="display:inline-block;min-width:30mm">{{price}}</span> جنيهاً مصرياً ({{priceWords}})</div>'+
+ '<div class="p">أولاً: باع السيد / <span class="fl" style="min-width:80mm">{{seller}}</span></div>'+
+ '<div class="p">وعنوانه / <span class="fl" style="min-width:100mm">{{sellerAddr}}</span></div>'+
+ '<div class="p">إلى السيد / <span class="fl" style="min-width:50mm">{{name}}</span> رقم <span class="fl">{{nid}}</span> : موبيل <span class="fl">{{phone}}</span></div>'+
+ '<div class="p">وعنوانه / <span class="fl" style="min-width:100mm">{{addr}}</span></div>'+
+ '<div class="p">سيارة ماركة : <span class="fl">{{kind}}</span> رقم : <span class="fl">{{plate}}</span> موديل : <span class="fl">{{model}}</span></div>'+
+ '<div class="p">موتور رقم : <span class="fl">{{engine}}</span> شاسية رقم : <span class="fl">{{vin}}</span> اللون : <span class="fl">{{color}}</span></div>'+
+ '<div class="p">ثانياً: وذلك نظير ثمن وقدره : <span class="fl">{{price}}</span> جنيهاً مصرياً ({{priceWords}})</div>'+
  '<div class="p">{{cls3}}</div><div class="p">{{cls4}}</div><div class="p">{{cls5}}</div><div class="p">{{cls6}}</div><div class="p">{{cls7}}</div>'+
  '<div class="sig"><div><b>البائع طرف أول</b><div class="l"></div></div><div><b>المشتري طرف ثان</b><div class="l"></div></div></div>'+
  '<div class="notary"><div class="b">مصلحة الشهر العقاري والتوثيق</div><div>مكتب توثيق ..............................................</div>'+
