@@ -1032,9 +1032,8 @@ function custEditModal(c){
       dot.style.visibility='hidden';DIRTY.delete(f.id);
     }else{
       if(before===undefined)delete c[f.k];else c[f.k]=before;
-      el.value=before==null?'':String(before);
-      btn.textContent='حفظ';
-      err.textContent='ماحفظتش على السيرفر: '+r.err;err.style.display='block';
+      btn.dataset.dirty='1';btn.textContent='حفظ';dot.style.visibility='visible';DIRTY.add(f.id);
+      err.textContent='ماحفظتش على السيرفر: '+r.err+' — التعديل لسه على الشاشة، دوس «حفظ» تاني';err.style.display='block';
     }
     st();
   }
