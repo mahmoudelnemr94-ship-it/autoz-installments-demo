@@ -298,16 +298,66 @@ function doLogout(msg){
 }
 
 /* ---------- calculations ---------- */
+function cname(c){return (c&&c.name&&String(c.name).trim())?String(c.name).trim():'بدون اسم'}
+function remEmptyHtml(){
+  var t=todayISO(),best=null;
+  (S.customers||[]).forEach(function(c){var i=info(c);if(i.status==='done')return;var it=i.items.find(function(x){return x.rem>0&&x.date>=t});if(it&&(!best||it.date<best.it.date))best={c:c,it:it}});
+  if(!best)return '<div class="empty">مفيش أقساط جاية مسجلة.</div>';
+  var dd=daysBetween(t,best.it.date);
+  return '<div class="empty">مفيش حد ميعاده خلال '+remDays+' أيام. أقرب قسط: '+esc(cname(best.c))+' يوم '+fmtD(best.it.date)+' (بعد '+dd+' يوم).</div>'
+}
+function dueDateModal(c,n){
+  if(!can('customers','edit'))return deny();
+  var it=schedule(c).find(function(x){return x.n===n});if(!it)return;
+  var ov=(c.dueOverrides||{})[n];
+  var d=modal('<h3>تاريخ '+it.label+'</h3><div class="sub">التاريخ الحالي: '+fmtD(it.date)+(ov?' (متغيّر بإيدك)':'')+'</div>'+
+    '<label class="f">التاريخ الجديد</label><input class="in sm" type="date" id="ddDate" value="'+it.date+'">'+
+    '<div class="sub" style="margin-top:8px">تغيير التاريخ مش بيلمس الدفعات المسجلة، والدفعات بتتحسب بالترتيب على الأقساط.</div>'+
+    '<div class="err" id="ddErr"></div>'+
+    '<div class="row" style="gap:8px;margin-top:10px"><button class="btn" id="ddSave" style="flex:2">حفظ</button>'+
+    (ov?'<button class="btn2" id="ddReset" style="flex:1">رجّع الأصلي</button>':'')+
+    '<button class="btn2" id="ddCancel" style="flex:1">إلغاء</button></div>');
+  d.querySelector('#ddCancel').onclick=function(){d.remove()};
+  if(ov)d.querySelector('#ddReset').onclick=function(){delete c.dueOverrides[n];if(!Object.keys(c.dueOverrides).length)delete c.dueOverrides;save();d.remove();render();toast('رجع التاريخ الأصلي')};
+  d.querySelector('#ddSave').onclick=function(){
+    var v=d.querySelector('#ddDate').value;
+    if(!v||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(v)){d.querySelector('#ddErr').textContent='اختار تاريخ صحيح';return}
+    c.dueOverrides=c.dueOverrides||{};c.dueOverrides[n]=v;save();d.remove();render();toast('تاريخ '+it.label+' اتغيّر')
+  }
+}
+function dueDayModal(c){
+  if(!can('customers','edit'))return deny();
+  var d=modal('<h3>يوم التحصيل</h3><div class="sub">حاليًا يوم '+(c.dueDay||5)+' من كل شهر.</div>'+
+    '<label class="f">اليوم الجديد (من 1 لـ 28)</label><input class="in sm" type="number" min="1" max="28" id="ddDay" value="'+(c.dueDay||5)+'">'+
+    '<div class="sub" style="margin-top:8px">الأقساط اللي لسه عليها باقي هتتحرك لليوم الجديد. الأقساط اللي خلصت هتفضل بتاريخها زي ما هي. الدفعات المسجلة مش هتتغير.</div>'+
+    '<div class="err" id="ddErr2"></div>'+
+    '<div class="row" style="gap:8px;margin-top:10px"><button class="btn" id="ddOk" style="flex:2">حفظ</button><button class="btn2" id="ddNo" style="flex:1">إلغاء</button></div>');
+  d.querySelector('#ddNo').onclick=function(){d.remove()};
+  d.querySelector('#ddOk').onclick=function(){
+    var v=parseInt(d.querySelector('#ddDay').value,10);
+    if(!(v>=1&&v<=28)){d.querySelector('#ddErr2').textContent='اختار يوم من 1 لـ 28';return}
+    if(v===Number(c.dueDay)){d.remove();return}
+    var items=schedule(c),ov=Object.assign({},c.dueOverrides||{});
+    items.forEach(function(it){if(it.n>0&&it.rem<0.005&&it.paid>0.004){ov[it.n]=it.date}});
+    c.dueOverrides=ov;c.dueDay=v;save();d.remove();render();toast('يوم التحصيل بقى '+v)
+  }
+}
+function clearDueOv(c){
+  if(!can('customers','edit'))return deny();
+  if(!confirm('هيتم إلغاء كل التواريخ المتغيّرة ويرجع الجدول على يوم التحصيل الحالي. الدفعات المسجلة مش هتتغير. نكمل؟'))return;
+  delete c.dueOverrides;save();render();toast('التواريخ رجعت زي الجدول الأصلي')
+}
 function schedule(c){
   const y=parse(c.firstDue).getFullYear(),m=parse(c.firstDue).getMonth();
   const items=[{n:0,label:'المقدم',date:c.downDate,amount:c.down}];
-  for(let k=1;k<=c.months;k++)items.push({n:k,label:'القسط '+k,date:addMonths(y,m,k-1,c.dueDay),amount:c.monthly});
+  const ov=c.dueOverrides||{};
+  for(let k=1;k<=c.months;k++)items.push({n:k,label:'القسط '+k,date:(ov[k]||addMonths(y,m,k-1,c.dueDay)),amount:c.monthly});
   let pool=c.payments.reduce((s,p)=>s+p.amount,0);
   const t=todayISO();let nextFound=false;
   items.forEach(it=>{it.paid=Math.min(it.amount,pool);pool-=it.paid;it.rem=it.amount-it.paid;
     it.state=it.rem<0.005?'paid':(it.date<t?'late':(it.paid>0?'part':'fut'));
     if(it.rem>=0.005&&it.date>=t&&!nextFound){nextFound=true;it.next=true}
-    if(it.rem<0.005)it.rem=0;});
+    if(it.rem<0.005)it.rem=0;it.ov=!!(it.n>0&&(c.dueOverrides||{})[it.n]);});
   return items;
 }
 function info(c){
@@ -330,7 +380,7 @@ function custCard(c,i){
   const [lb,cl]=stBadge[i.status];
   const nxt=i.status==='done'?'—':(i.status==='late'?fmtDS(i.items.find(x=>x.date<todayISO()&&x.rem>0).date):fmtD(i.nextItem.date));
   return `<a class="item" href="#/customer/${c.id}">
-  <div class="row"><div><div class="nm">${esc(c.name)}</div><div class="veh">${esc(c.vehicle.model)} ${c.vehicle.year}</div>${c.blocked?'<span class="badge b-bad" style="margin-top:6px">محظور</span>':''}${c.note?`<div class="sub" style="margin-top:4px;color:var(--warn)">${esc(c.note)}</div>`:''}</div><span class="badge ${cl}">${lb}</span></div>
+  <div class="row"><div><div class="nm">${esc(cname(c))}</div><div class="veh">${esc(c.vehicle.model)} ${c.vehicle.year}</div>${c.blocked?'<span class="badge b-bad" style="margin-top:6px">محظور</span>':''}${c.note?`<div class="sub" style="margin-top:4px;color:var(--warn)">${esc(c.note)}</div>`:''}</div><span class="badge ${cl}">${lb}</span></div>
   <div class="kv"><div><span>السعر الكلي</span><b>${fmt(i.total)}</b></div><div><span>المدفوع</span><b>${fmt(i.paid)}</b></div>
   <div><span>المتبقي</span><b>${fmt(i.remaining)}</b></div><div><span>${i.status==='late'?'متأخر من':'القسط الجاي'}</span><b>${nxt}</b></div></div></a>`;
 }
@@ -348,13 +398,13 @@ function vHome(){
   <h2>حسب الفرع</h2>
   <div class="card">${[...new Set(A.map(x=>x.c.branch))].map(b=>{const L=A.filter(x=>x.c.branch===b);const rem=L.reduce((s,x)=>s+x.i.remaining,0),ov=L.reduce((s,x)=>s+x.i.overdue,0);return `<div class="pv"><div class="row"><b>${esc(b)}</b><span class="sub">${L.length} عملاء</span></div><div class="row" style="margin-top:6px"><span class="sub">المتبقي ${fmt(rem)}</span><b class="${ov>0?'neg':'pos'}">${ov>0?'متأخر '+fmt(ov):'مفيش متأخر'}</b></div></div>`}).join('')}</div>
   <h2>المتأخرين دلوقتي</h2>
-  ${late.length?late.map(({c,i})=>`<a class="item" href="#/customer/${c.id}"><div class="row"><div><div class="nm">${esc(c.name)}</div><div class="veh">${esc(c.vehicle.model)} · ${i.lateCount} ${i.lateCount>2?'أقساط':(i.lateCount==2?'قسطين':'قسط')} · متأخر ${i.daysLate} يوم</div></div><div class="nm" style="color:var(--bad)">${fmt(i.overdue)}</div></div></a>`).join(''):'<div class="empty">مفيش متأخرين دلوقتي ✔</div>'}
+  ${late.length?late.map(({c,i})=>`<a class="item" href="#/customer/${c.id}"><div class="row"><div><div class="nm">${esc(cname(c))}</div><div class="veh">${esc(c.vehicle.model)} · ${i.lateCount} ${i.lateCount>2?'أقساط':(i.lateCount==2?'قسطين':'قسط')} · متأخر ${i.daysLate} يوم</div></div><div class="nm" style="color:var(--bad)">${fmt(i.overdue)}</div></div></a>`).join(''):'<div class="empty">مفيش متأخرين دلوقتي ✔</div>'}
   <div class="foot">كل الأرقام محسوبة من جداول الأقساط والدفعات المسجلة.</div>`;
 }
 let remDays=3;
 function lateReminders(){
  const L=all().filter(x=>x.i.overdue>0).sort((a,b)=>b.i.daysLate-a.i.daysLate);
- return `<h2 id="lateTitle">المتأخرين (${L.length})</h2><p class="sub">متابعة يدوية. علامة بعتّ مش إثبات إرسال أو سداد.</p>${L.map(({c,i})=>{const ld=i.items.find(x=>x.rem>0).date;const k='rl|'+c.id+'|'+ld;const done=c.rl&&c.rl[ld];return `<div class="item"><div class="nm">${esc(c.name)}${c.blocked?' <span class="badge b-bad">محظور</span>':''}</div><div class="veh">${esc(c.branch)} · متأخر ${i.daysLate} يوم</div>${c.note?`<div class="sub" style="color:var(--warn)">${esc(c.note)}</div>`:''}<b class="neg">${fmt(i.overdue)} ج.م</b><div class="row" style="margin-top:10px;flex-wrap:wrap"><a class="btn2" style="color:inherit;text-decoration:none" href="${waRemind(c,i)}" target="_blank" rel="noopener">تذكير واتساب</a><button class="btn2" data-sent="${esc(k)}">${done?'بعتّ ✔':'بعتّ'}</button><a href="#/customer/${c.id}" class="sub">ملف العميل</a></div></div>`}).join('')||'<div class="empty">مفيش متأخرين</div>'}`;
+ return `<h2 id="lateTitle">المتأخرين (${L.length})</h2><p class="sub">متابعة يدوية. علامة بعتّ مش إثبات إرسال أو سداد.</p>${L.map(({c,i})=>{const ld=i.items.find(x=>x.rem>0).date;const k='rl|'+c.id+'|'+ld;const done=c.rl&&c.rl[ld];return `<div class="item"><div class="nm">${esc(cname(c))}${c.blocked?' <span class="badge b-bad">محظور</span>':''}</div><div class="veh">${esc(c.branch)} · متأخر ${i.daysLate} يوم</div>${c.note?`<div class="sub" style="color:var(--warn)">${esc(c.note)}</div>`:''}<b class="neg">${fmt(i.overdue)} ج.م</b><div class="row" style="margin-top:10px;flex-wrap:wrap"><a class="btn2" style="color:inherit;text-decoration:none" href="${waRemind(c,i)}" target="_blank" rel="noopener">تذكير واتساب</a><button class="btn2" data-sent="${esc(k)}">${done?'بعتّ ✔':'بعتّ'}</button><a href="#/customer/${c.id}" class="sub">ملف العميل</a></div></div>`}).join('')||'<div class="empty">مفيش متأخرين</div>'}`;
 }
 
 const waDue=(c,it)=>'https://wa.me/'+waNum(c.phone)+'?text='+encodeURIComponent('السلام عليكم يا '+c.name+'، تذكير ودي من معرض أوتو زد: قسط '+c.vehicle.model+' بقيمة '+fmt(it.rem)+' جنيه ميعاده '+fmtD(it.date)+'. ياريت تيجي المعرض ('+c.branch+') وتسدده. شكرًا لتعاملك معانا.');
@@ -366,7 +416,8 @@ function vRem(){
   return `<div class="card"><div class="lbl">أقساط ميعادها خلال</div><div class="chips" style="margin:8px 0 0">${[2,3,5].map(n=>`<span class="chip ${remDays===n?'on':''}" data-rd="${n}">${n} أيام</span>`).join('')}</div></div>
   <div class="sub" style="margin:0 2px 10px;color:var(--warn)">الإرسال يدوي: الزرار بيفتح واتساب برسالة جاهزة وانت اللي بتضغط إرسال. علامة بعت بتتسجل بإيدك وبيشوفها كل الموظفين.</div>
   <div class="row"><h2>العملاء المطلوب تذكيرهم</h2><span class="sub">اتبعت ${sent} من ${L.length}</span></div>
-  ${L.length?L.map(({c,it})=>{const k='rm|'+c.id+'|'+it.date,done=c.rm&&c.rm[it.date],dd=daysBetween(t,it.date);return `<div class="item" style="cursor:default"><div class="row"><div><div class="nm">${esc(c.name)}${c.blocked?' <span class="badge b-bad">محظور</span>':''}</div><div class="veh">${esc(c.vehicle.model)} · ${esc(c.branch)}</div>${c.note?`<div class="sub" style="color:var(--warn)">${esc(c.note)}</div>`:''}</div><div style="text-align:left"><div class="nm">${fmt(it.rem)}</div><div class="sub">${dd===0?'النهارده':(dd===1?'بكرة':'بعد '+dd+' أيام')} · ${fmtDS(it.date)}</div></div></div>
+  ${L.length?'':remEmptyHtml()}
+  ${L.length?L.map(({c,it})=>{const k='rm|'+c.id+'|'+it.date,done=c.rm&&c.rm[it.date],dd=daysBetween(t,it.date);return `<div class="item" style="cursor:default"><div class="row"><div><div class="nm">${esc(cname(c))}${c.blocked?' <span class="badge b-bad">محظور</span>':''}</div><div class="veh">${esc(c.vehicle.model)} · ${esc(c.branch)}</div>${c.note?`<div class="sub" style="color:var(--warn)">${esc(c.note)}</div>`:''}</div><div style="text-align:left"><div class="nm">${fmt(it.rem)}</div><div class="sub">${dd===0?'النهارده':(dd===1?'بكرة':'بعد '+dd+' أيام')} · ${fmtDS(it.date)}</div></div></div>
   <div class="row" style="margin-top:10px;gap:8px"><a class="btn" target="_blank" rel="noopener" href="${waDue(c,it)}" style="flex:1;text-align:center;text-decoration:none">ابعت على واتساب</a><button class="btn2" data-sent="${esc(k)}" style="${done?'color:var(--ok);border-color:var(--ok)':''}">${done?'بعتّ ✔ '+fmtDS(done):'بعتّ'}</button></div></div>`}).join(''):'<div class="empty">مفيش أقساط ميعادها في الفترة دي</div>'}
   <div class="foot">بيظهر هنا اللي عليه قسط لسه ما اتسددش ومعاده من النهارده لحد ${remDays} أيام.</div>${lateReminders()}`;
 }
@@ -378,7 +429,7 @@ function vCheques(){
  return `<div class="row"><h2>متابعة الشيكات</h2><button class="btn2" id="newCheque">+ شيك</button></div><div class="sub">سجل الشيكات بيتشاور عليه كل الموظفين. تغيير الحالة لا يسجل دفعة على حساب العميل. سجل الدفعة من ملفه بعد تأكيد التحصيل.</div><div class="card" style="margin-top:12px">قيد التحصيل: <b>${fmt(pending)} ج.م</b></div><div class="chips">${[['all','الكل'],['pending','قيد التحصيل'],['late','متأخر'],['collected','اتحصّل'],['bounced','مرتجع']].map(([k,v])=>`<button class="chip ${chequeFilter===k?'on':''}" data-cf="${k}">${v}</button>`).join('')}</div>${L.map(c=>{const who=S.customers.find(x=>x.id===c.customer);return `<div class="card"><div class="nm">${esc(who?.name||'عميل غير موجود')}</div><div class="sub">شيك ${esc(c.number)} · ${esc(c.bank)}</div><div class="row" style="margin:10px 0"><b>${fmt(c.amount)} ج.م</b><span class="${c.status==='pending'&&c.date<todayISO()?'neg':'sub'}">${fmtD(c.date)}</span></div><label class="sub">حالة الشيك<select class="in sm" data-cs="${esc(c.id)}">${Object.entries(chequeStates).map(([k,v])=>`<option value="${k}" ${k===c.status?'selected':''}>${v}</option>`).join('')}</select></label></div>`}).join('')||'<div class="empty">مفيش شيكات في القائمة دي. أضف شيك تجريبي.</div>'}`;
 }
 function addCheque(){
- const d=modal(`<h3>إضافة شيك تجريبي</h3><form id="chequeForm"><label class="f">العميل<select id="chCustomer" class="in sm">${S.customers.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></label><label class="f">رقم الشيك<input id="chNumber" class="in sm" required maxlength="40"></label><label class="f">البنك<input id="chBank" class="in sm" required maxlength="80"></label><label class="f">المبلغ<input id="chAmount" class="in sm" inputmode="decimal" required></label><label class="f">تاريخ الاستحقاق<input id="chDate" class="in sm" type="date" required value="${todayISO()}"></label><div class="err" id="chError"></div><div class="row"><button class="btn" type="submit">حفظ الشيك</button><button class="btn2" id="chCancel" type="button">إلغاء</button></div></form>`);
+ const d=modal(`<h3>إضافة شيك تجريبي</h3><form id="chequeForm"><label class="f">العميل<select id="chCustomer" class="in sm">${S.customers.map(c=>`<option value="${c.id}">${esc(cname(c))}</option>`).join('')}</select></label><label class="f">رقم الشيك<input id="chNumber" class="in sm" required maxlength="40"></label><label class="f">البنك<input id="chBank" class="in sm" required maxlength="80"></label><label class="f">المبلغ<input id="chAmount" class="in sm" inputmode="decimal" required></label><label class="f">تاريخ الاستحقاق<input id="chDate" class="in sm" type="date" required value="${todayISO()}"></label><div class="err" id="chError"></div><div class="row"><button class="btn" type="submit">حفظ الشيك</button><button class="btn2" id="chCancel" type="button">إلغاء</button></div></form>`);
  d.querySelector('#chCancel').onclick=()=>d.remove();
  d.querySelector('form').onsubmit=e=>{e.preventDefault();const get=id=>d.querySelector('#'+id).value.trim();const amount=toNum(get('chAmount')),number=get('chNumber'),bank=get('chBank'),date=get('chDate');const err=d.querySelector('#chError');
  if(!Number.isFinite(amount)||amount<=0||!number||!bank||!date){err.textContent='راجع المبلغ والبيانات المطلوبة';return}
@@ -446,9 +497,10 @@ function vCustomer(id){
   const pct=Math.round(i.paid/i.total*100);
   const rows=i.items.map(it=>{let k=it.state,lab=sLabel[k];let tag=`<span class="st ${lab[1]}">${lab[0]}${k==='part'||(k==='late'&&it.paid>0)?' ('+fmt(it.paid)+')':''}</span>`;
     if(it.next&&k==='fut')tag='<span class="st s-next">الجاي</span>';
-    return `<tr><td>${it.label}</td><td>${fmtDY(it.date)}</td><td class="a">${fmt(it.amount)}</td><td>${tag}</td></tr>`}).join('');
+    const dcell=it.n>0?`<button class="link" data-due="${it.n}" style="font-weight:700">${fmtDY(it.date)}${it.ov?' ✎':''}</button>`:fmtDY(it.date);
+    return `<tr><td>${it.label}</td><td>${dcell}</td><td class="a">${fmt(it.amount)}</td><td>${tag}</td></tr>`}).join('');
   const pays=c.payments.slice().sort((a,b)=>b.date.localeCompare(a.date));
-  return `<div class="card"><div class="row"><div><div class="nm" style="font-size:22px">${esc(c.name)}</div><div class="veh">${esc(c.branch)}</div></div><span class="badge ${cl}">${lb}</span></div>
+  return `<div class="card"><div class="row"><div><div class="nm" style="font-size:22px">${esc(cname(c))}</div><div class="veh">${esc(c.branch)}</div></div><span class="badge ${cl}">${lb}</span></div>
    <div class="kv"><div><span>الموبايل</span><b dir="ltr" style="text-align:right"><a href="tel:${esc(c.phone)}" style="color:var(--silver);text-decoration:none">${esc(c.phone)}</a></b></div><div><span>الضامن</span><b style="font-size:16px">${esc(c.guarantor)}</b></div></div></div>
   <div class="card"${c.blocked?' style="border-color:var(--bad)"':''}><div class="row"><b>التعامل مع العميل</b><button class="btn2" id="blockBtn" style="${c.blocked?'color:var(--bad);border-color:var(--bad)':''}">${c.blocked?'إلغاء الحظر':'حظر التعامل'}</button></div>
    <div class="sub" style="margin-top:6px">${c.blocked?'محظور. الملاحظة بتظهر تحت اسمه في قائمة العملاء والتذكيرات.':'حظر العميل بيمنع نسيان مشكلته، مش بيمسح أقساطه.'}</div>
@@ -456,7 +508,8 @@ function vCustomer(id){
    <textarea id="custNote" class="in sm" rows="3" maxlength="500" style="width:100%;text-align:right;font-weight:600;line-height:1.7" placeholder="مثال: مش بيرد من شهرين، وعد مرتين ومجاش، متفقين نكلم أبوه الأول…">${esc(c.note||'')}</textarea>
    <div class="row" style="margin-top:10px;gap:8px"><button class="btn" id="saveNote" style="flex:1">حفظ الملاحظة</button><button class="btn2" id="delCust" style="color:var(--bad);border-color:var(--bad)">حذف العميل</button></div></div>
   <div class="card"><div class="lbl">العربية</div><div class="nm">${esc(c.vehicle.model)} ${c.vehicle.year}</div>
-   <div class="kv"><div><span>السعر الكلي</span><b>${fmt(c.price)}</b></div><div><span>المقدم</span><b>${fmt(c.down)}</b></div><div><span>القسط الشهري</span><b>${fmt(c.monthly)}</b></div><div><span>المدة</span><b>${c.months} شهر</b></div></div></div>
+   <div class="kv"><div><span>السعر الكلي</span><b>${fmt(c.price)}</b></div><div><span>المقدم</span><b>${fmt(c.down)}</b></div><div><span>القسط الشهري</span><b>${fmt(c.monthly)}</b></div><div><span>المدة</span><b>${c.months} شهر</b></div></div>
+   <div class="row" style="margin-top:10px;gap:8px;align-items:center"><span class="sub">يوم التحصيل: <b>${c.dueDay||5}</b> من كل شهر</span><button class="btn2" id="dueDayBtn">تغيير اليوم</button>${(c.dueOverrides&&Object.keys(c.dueOverrides).length)?'<button class="btn2" id="dueReset">رجّع التواريخ</button>':''}</div></div>
   <div class="card silver"><div class="kv" style="margin:0"><div><span>المدفوع</span><b class="pos">${fmt(i.paid)}</b></div><div><span>المتبقي</span><b>${fmt(i.remaining)}</b></div></div>
    <div class="bar"><i style="width:${pct}%"></i></div><div class="sub" style="margin-top:6px">سدد ${pct}% من السعر</div>
    ${i.overdue>0?`<div class="num" style="font-size:24px;color:var(--bad);margin-top:8px">متأخر ${fmt(i.overdue)} ج.م · ${i.daysLate} يوم</div><a class="btn2 wa-rem" target="_blank" rel="noopener" href="${waRemind(c,i)}" style="display:block;text-align:center;margin-top:10px;text-decoration:none;color:inherit">ذكّره على واتساب</a><div class="sub" style="margin-top:4px">الرقم تجريبي، الرسالة بتتفتح جاهزة قبل ما تتبعت.</div>`:''}</div>
@@ -486,7 +539,7 @@ function vAcc(){
   <h2>ربح كل عربية</h2>
   <div class="sub" style="margin:-4px 2px 10px">الربح = سعر البيع بالتقسيط − سعر الشراء اللي بتدخله. لو السعر مش مدخل بيظهر مكانه خانة.</div>
   <div class="card">${veh.map(c=>{const co=c.vehicle.cost;const pr=co!=null?c.price-co:null;
-    return `<div class="pv"><div class="row"><b>${esc(c.vehicle.model)} ${c.vehicle.year}</b><span class="sub">${esc(c.name)}</span></div>
+    return `<div class="pv"><div class="row"><b>${esc(c.vehicle.model)} ${c.vehicle.year}</b><span class="sub">${esc(cname(c))}</span></div>
     <div class="row" style="margin-top:6px"><span class="sub">سعر البيع ${fmt(c.price)}</span>${pr!=null?`<b class="${pr>=0?'pos':'neg'}" style="font-size:20px">${pr<0?'<span dir="ltr">-'+fmt(Math.abs(pr))+'</span>':fmt(pr)} <small class="sub">(${Math.round(pr/c.price*100)}%)</small></b>`:'<span class="sub">مش محسوب</span>'}</div>
     <div class="row" style="margin-top:6px"><span class="sub">سعر الشراء</span><span><input class="in" inputmode="numeric" data-cost="${c.id}" placeholder="اكتب سعر الشراء" value="${co!=null?co:''}"> </span></div></div>`}).join('')}
    <div class="row" style="padding-top:12px"><span class="lbl">إجمالي الربح (للعربيات المدخل سعرها)</span><b class="pos" style="font-size:22px">${fmt(totProfit)}</b></div></div>`;
@@ -499,7 +552,7 @@ function toast(msg){const t=document.createElement('div');t.className='toast';t.
 function receiptModal(c,p){
   if(!p)return;const i=info(c);
   const d=modal(`<div class="receipt"><h3 style="text-align:center;margin:0 0 4px">إيصال استلام دفعة</h3><div class="sub" style="text-align:center;margin-bottom:12px">إيصال استلام دفعة</div>
-  <div class="pv row"><span class="sub">العميل</span><b>${esc(c.name)}</b></div>
+  <div class="pv row"><span class="sub">العميل</span><b>${esc(cname(c))}</b></div>
   <div class="pv row"><span class="sub">العربية</span><b>${esc(c.vehicle.model)} ${c.vehicle.year}</b></div>
   <div class="pv row"><span class="sub">الفرع</span><b>${esc(c.branch)}</b></div>
   <div class="pv row"><span class="sub">التاريخ</span><b>${fmtD(p.date)}</b></div>
@@ -513,7 +566,7 @@ function receiptModal(c,p){
 }
 function payModal(c){
   const i=info(c);const sug=Math.min(i.remaining,i.items.find(x=>x.rem>0).rem);
-  const d=modal(`<h3>تسجيل دفعة</h3><div class="sub">${esc(c.name)} · المتبقي ${fmt(i.remaining)} ج.م</div>
+  const d=modal(`<h3>تسجيل دفعة</h3><div class="sub">${esc(cname(c))} · المتبقي ${fmt(i.remaining)} ج.م</div>
   <label class="f">المبلغ (ج.م)</label><input class="in" id="pa" inputmode="decimal" value="${Math.round(sug)}">
   <label class="f">التاريخ</label><input class="in sm" id="pd" type="date" value="${todayISO()}" max="${todayISO()}">
   <div class="err" id="pe"></div>
@@ -848,6 +901,9 @@ function bind(h){
     const qi=$('#q');qi.oninput=()=>{q=qi.value.trim();pageN=60;$('#list').innerHTML=custListHtml();const m=$('#moreCust');if(m)m.onclick=()=>{pageN+=60;render()}};
   }else if(h.startsWith('#/customer/')){
     const c=S.customers.find(x=>x.id===h.split('/')[2]);const pb=$('#payBtn');if(pb)pb.onclick=()=>payModal(c);
+    const ddb=$('#dueDayBtn');if(ddb)ddb.onclick=()=>dueDayModal(c);
+    const drs=$('#dueReset');if(drs)drs.onclick=()=>clearDueOv(c);
+    $$('[data-due]').forEach(b=>b.onclick=()=>dueDateModal(c,Number(b.dataset.due)));
     const bb=$('#blockBtn');if(bb)bb.onclick=()=>{c.blocked=!c.blocked;save();const y=window.scrollY;render();window.scrollTo(0,y);toast(c.blocked?'العميل اتحظر':'اتلغى الحظر')};
     const sn=$('#saveNote');if(sn)sn.onclick=()=>{const v=$('#custNote').value.trim().slice(0,500);c.note=v;save();toast(v?'الملاحظة اتحفظت ✔':'الملاحظة اتمسحت')};
     const dc=$('#delCust');if(dc)dc.onclick=()=>{if(!confirm('تحذف العميل '+c.name+' وكل دفعاته؟'))return;if(!confirm('أكيد؟ الحذف مش هيترجع.'))return;S.customers=S.customers.filter(x=>x.id!==c.id);S.cheques=(S.cheques||[]).filter(ch=>ch.customer!==c.id);save();location.hash='#/customers';toast('اتحذف العميل')};
