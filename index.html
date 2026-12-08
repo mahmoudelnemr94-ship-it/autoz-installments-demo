@@ -395,13 +395,13 @@ const NOTE_CSS='*{box-sizing:border-box}body{margin:0;background:#fff;color:#000
  '.nt-line{display:flex;align-items:flex-end;gap:4px;margin:3mm 0;font-size:11px}'+
  '.nt-line>b{white-space:nowrap;font-weight:800}'+
  '.fl{display:inline-block;border-bottom:1px dotted #000;padding:0 4px;font-weight:700;line-height:1.35;vertical-align:bottom;min-width:14mm}'+
- '.u2{display:inline-block;border-bottom:1px dotted #000;min-width:30mm;height:13px;vertical-align:-2px}'+
+ '.u2{display:inline-block;border-bottom:1px dotted #000;min-width:34mm;min-height:13px;padding:0 3px;line-height:1.2;vertical-align:-2px}'+
  '.nt-line .fl{flex:1;min-width:14mm}'+
  '.nt-money .fl.p{flex:0 0 18mm;text-align:center}'+
  '.nt-money .fl.p2{flex:0 0 30mm;text-align:center}'+
  '.nt-body{text-align:justify;line-height:2.2;margin-top:4mm}'+
  '.nt-foot{position:absolute;left:8mm;right:8mm;bottom:7mm;display:flex;justify-content:space-between;font-size:11px;font-weight:800}'+
- '.nt-foot .u{display:inline-block;border-bottom:1px dotted #000;min-width:55mm;height:14px;vertical-align:bottom}';
+ '.nt-foot .u{display:inline-block;border-bottom:1px dotted #000;min-width:55mm;min-height:14px;padding:0 3px;line-height:1.2;vertical-align:bottom}';
 function pad2(n){return (n<10?'0':'')+n}
 function tafqeetWords(n){return tafqeet(n).replace(/ جنيهاً مصرياً$/,'')}
 function noteVals(c,n){
@@ -428,7 +428,7 @@ function noteHtml(c,n){
       '<b>'+esc(NOTE_MONEY[2])+'</b><span class="fl">'+esc(v.words)+'</span>'+
       '<b>'+esc(NOTE_MONEY[3])+'</b></div>'+
     '<div class="nt-body">'+noteFill(NOTE_BODY,v)+'</div>'+
-    '<div class="nt-foot"><span>'+esc(NOTE_FOOT_RIGHT)+' &nbsp;&nbsp;/&nbsp;&nbsp;/&nbsp;٢٠</span>'+
+    '<div class="nt-foot"><span>'+esc(NOTE_FOOT_RIGHT)+' <span class="u2" style="min-width:15mm"></span> / <span class="u2" style="min-width:15mm"></span> ٢٠</span>'+
       '<span>'+esc(NOTE_FOOT_LEFT)+' <span class="u"></span></span></div></div>';
 }
 function noteDocHtml(c,notes,mode){
