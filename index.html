@@ -1149,6 +1149,8 @@ const DOC_CSS='*{box-sizing:border-box}@page{size:A4 portrait;margin:0}body{marg
  '.notary{margin-top:9px;border-top:1.2px solid #000;padding-top:5px;text-align:center;font-size:10px;line-height:1.65}'+
  '.notary .b{font-weight:800}'+
  '.notary .r{display:flex;justify-content:space-between;gap:10px;text-align:right;margin-top:4px}';
+function sellNum(v){const s=String(v==null?'':v).trim();if(s==='')return null;const n=Number(s.replace(/[^\d.\-]/g,''));return isFinite(n)?n:null}
+function sellVal(v){return (v==null?'':esc(String(v)))}
 function docVals(c){
   const i=info(c);
   const pays=(c.payments||[]).slice().sort((a,b)=>String(a.date).localeCompare(String(b.date)));
@@ -1162,7 +1164,9 @@ function docVals(c){
     color:c.color||'',plate:c.plate||'',vin:c.vin||'',engine:c.engine||'',supplier:c.supplier||'',
     delivery:fmtSlash(c.deliveryDate),down:(c.down?fmt(c.down):''),
     paid:fmt(i.paid||0),paidDate:pays.length?fmtD(pays[pays.length-1].date):'',
-    remaining:fmt(i.remaining||0),remainingDue:lastItem?fmtSlash(lastItem.date):'',
+    remaining:(sellNum(c.rem1)!=null?fmt(sellNum(c.rem1)):fmt(i.remaining||0)),remainingDue:lastItem?fmtSlash(lastItem.date):'',
+    totPrice:fmt(sellNum(c.totPrice)!=null?sellNum(c.totPrice):saleTotal(c)),
+    rem2:(sellNum(c.rem2)!=null?fmt(sellNum(c.rem2)):''),
     monthly:(effMonthly(c)?fmt(effMonthly(c)):''),months:(c.months?String(c.months):''),
     firstDue:fmtSlash(c.firstDue),ownership:c.ownershipKept||'',namedTo:c.carNamedTo||'',
     papers:fmtSlash(c.papersDate),note:c.note||'',
@@ -1175,6 +1179,10 @@ function docVals(c){
   v.p1=inst[0]?(fmt(inst[0].amount)+' ج.م'):'';v.p1d=inst[0]?fmtSlash(inst[0].date):'';
   v.p2=inst[1]?(fmt(inst[1].amount)+' ج.م'):'';v.p2d=inst[1]?fmtSlash(inst[1].date):'';
   v.p3=inst[2]?(fmt(inst[2].amount)+' ج.م'):'';v.p3d=inst[2]?fmtSlash(inst[2].date):'';
+  {const m1=sellNum(c.pay1),m2=sellNum(c.pay2);
+   if(m1!=null)v.p1=fmt(m1)+' ج.م';
+   if(m2!=null)v.p2=fmt(m2)+' ج.م';
+   v.p3row=inst[2]?('<div class="ln"><b>المبلغ المدفوع /</b><span class="fl">'+esc(fmt(inst[2].amount)+' ج.م')+'</span><b>بتاريخ :</b><span class="fl">'+esc(fmtSlash(inst[2].date))+'</span></div>'):'';}
   const cd=c.saleDate||todayISO();
   v.cdate=fmtSlash(cd);v.dayName=dayName(cd);
   const iq=c.deliveryDate||cd;
@@ -1205,11 +1213,13 @@ const DOC_BIA='<div class="dtop"><span>عملية بيع اقساط شهرية</
  '<div class="ln"><b>تاريخ تسليم السيارة للعميل :</b><span class="fl">{{delivery}}</span></div>'+
  '<div class="ln"><b>ملاحظات /</b><span class="fl">{{note}}</span></div>'+
  '<div class="dsec">بيانات خاصة بالبيعة</div>'+
+ '<div class="ln"><b>إجمالي تمن السيارة /</b><span class="fl">{{totPrice}}</span></div>'+
  '<div class="ln"><b>المقدم /</b><span class="fl">{{down}}</span></div>'+
  '<div class="ln"><b>المبلغ المدفوع /</b><span class="fl">{{p1}}</span><b>بتاريخ :</b><span class="fl">{{p1d}}</span></div>'+
  '<div class="ln"><b>المبلغ المدفوع /</b><span class="fl">{{p2}}</span><b>بتاريخ :</b><span class="fl">{{p2d}}</span></div>'+
- '<div class="ln"><b>المبلغ المدفوع /</b><span class="fl">{{p3}}</span><b>بتاريخ :</b><span class="fl">{{p3d}}</span></div>'+
+ '<!--P3-->'+
  '<div class="ln"><b>المبلغ المتبقي /</b><span class="fl">{{remaining}}</span><b>تاريخ استحقاق المبلغ المتبقي :</b><span class="fl">{{remainingDue}}</span></div>'+
+ '<div class="ln"><b>المبلغ المتبقي /</b><span class="fl">{{rem2}}</span></div>'+
  '<div class="ln"><b>قيمة القسط الشهري /</b><span class="fl">{{monthly}}</span><b>عدد الاقساط الشهرية /</b><span class="fl">{{months}}</span></div>'+
  '<div class="ln"><b>ميعاد استحقاق اول كمبيالة :</b><span class="fl">{{firstDue}}</span></div>'+
  '<div class="ln"><b>حفظ الملكية /</b><span class="fl">{{ownership}}</span></div>'+
@@ -1239,7 +1249,7 @@ const DOC_AQD='<div class="dtitle">عقد بيع سيارة</div>'+
  '<div class="p">{{cls3}}</div><div class="p">{{cls4}}</div><div class="p">{{cls5}}</div><div class="p">{{cls6}}</div><div class="p">{{cls7}}</div>'+
  '<div class="sig"><div><b>البائع طرف أول</b><div class="l"></div></div><div><b>المشتري طرف ثان</b><div class="l"></div></div></div>'+
  '<div class="notary"><div class="b">مصلحة الشهر العقاري والتوثيق</div><div>مكتب توثيق ..............................................</div><div class="b">محضر التصديق رقم ................. سنة ................. ٢٠٠</div><div>أنه في يوم ........................... الموافق ........................... سنة ٢٠٠ قد تم التوقيع على هذا العقد</div><div>من السيد / .....................................................................</div><div>أمامنا نحن / .....................................................................</div><div>الموثق بالكتاب المذكور / ........................................</div></div>';
-function docBiaa(c){return '<div class="doc">'+docHead()+docFill(DOC_BIA,docVals(c))+'</div>'}
+function docBiaa(c){const v=docVals(c);const h=docFill(DOC_BIA,v).split('<!--P3-->').join(v.p3row||'');return '<div class="doc">'+docHead()+h+'</div>'}
 function docIqrar(c){
   const v=docVals(c);v.iq1=DOC_IQ_PAR1;v.iq2=DOC_IQ_PAR2;v.iq3=DOC_IQ_PAR3;
   return '<div class="doc">'+docHead()+docFill(DOC_IQ,v)+'</div>';
@@ -1343,6 +1353,16 @@ function vCustomer(id){
   <div class="card"><div class="lbl">العربية</div><div class="nm">${esc(c.vehicle.model)} ${c.vehicle.year}</div>
    <div class="kv"><div><span>سعر العربية</span><b>${fmt(ri.base)}</b></div><div><span>الفايدة</span><b class="pos">${ri.interest>0?('+'+fmt(ri.interest)):'—'}</b></div><div><span>سعر البيع بالتقسيط</span><b>${fmt(ri.sale)}</b></div><div><span>المقدم</span><b>${fmt(c.down)}</b></div><div><span>القسط الشهري</span><b>${fmt(effMonthly(c))}</b></div><div><span>المدة</span><b>${c.months} شهر</b></div></div>
    <div class="row" style="margin-top:10px;gap:8px;align-items:center"><span class="sub">يوم التحصيل: <b>${c.dueDay||5}</b> من كل شهر</span><button class="btn2" id="dueDayBtn">تغيير اليوم</button>${(c.dueOverrides&&Object.keys(c.dueOverrides).length)?'<button class="btn2" id="dueReset">رجّع التواريخ</button>':''}</div></div>
+
+  <div class="card" id="sellCard"><div class="row"><b>بيانات البيع</b><span class="sub">بتطلع في ورقة «بيعة أقساط» في نفس أماكنها</span></div>
+   <div class="sub" style="margin-top:6px">اللي تسيبه فاضي، الورقة بتطبع فيه الحساب التلقائي (المقدم والمدفوع والمتبقي) — إلا «المبلغ المتبقي (تاني)» بيفضل فاضي.</div>
+   <div class="row" style="gap:8px;align-items:flex-end;margin-top:10px"><label class="f" style="flex:1">إجمالي تمن السيارة<input class="in sm" id="sellTot" inputmode="decimal" value="${sellVal(c.totPrice)}" placeholder="${fmt(ri.sale)}"></label><button class="btn2" data-sell="totPrice" style="min-width:76px;padding:10px">حفظ</button></div>
+   <div class="row" style="gap:8px;align-items:flex-end;margin-top:8px"><label class="f" style="flex:1">المقدم<input class="in sm" id="sellDown" inputmode="decimal" value="${sellVal(c.down)}" placeholder="0"></label><button class="btn2" data-sell="down" style="min-width:76px;padding:10px">حفظ</button></div>
+   <div class="row" style="gap:8px;align-items:flex-end;margin-top:8px"><label class="f" style="flex:1">المبلغ المدفوع<input class="in sm" id="sellPay1" inputmode="decimal" value="${sellVal(c.pay1)}" placeholder="${fmt(i.paid)}"></label><button class="btn2" data-sell="pay1" style="min-width:76px;padding:10px">حفظ</button></div>
+   <div class="row" style="gap:8px;align-items:flex-end;margin-top:8px"><label class="f" style="flex:1">المبلغ المدفوع (تاني)<input class="in sm" id="sellPay2" inputmode="decimal" value="${sellVal(c.pay2)}" placeholder="—"></label><button class="btn2" data-sell="pay2" style="min-width:76px;padding:10px">حفظ</button></div>
+   <div class="row" style="gap:8px;align-items:flex-end;margin-top:8px"><label class="f" style="flex:1">المبلغ المتبقي<input class="in sm" id="sellRem1" inputmode="decimal" value="${sellVal(c.rem1)}" placeholder="${fmt(i.remaining)}"></label><button class="btn2" data-sell="rem1" style="min-width:76px;padding:10px">حفظ</button></div>
+   <div class="row" style="gap:8px;align-items:flex-end;margin-top:8px"><label class="f" style="flex:1">المبلغ المتبقي (تاني)<input class="in sm" id="sellRem2" inputmode="decimal" value="${sellVal(c.rem2)}" placeholder="—"></label><button class="btn2" data-sell="rem2" style="min-width:76px;padding:10px">حفظ</button></div>
+  </div>
   <div class="card"><div class="row"><b>الفايدة</b><span class="sub">${ri.rate>0?esc(rateTxt(c)):'مفيش فايدة'}</span></div>
    <div class="sub" style="margin-top:6px">اكتب النسبة واختار طريقة الحساب، والتطبيق يحسب سعر البيع والقسط والمتبقي، ويتحدثوا في الأوراق والكمبيالة.</div>
    <div class="row" style="gap:8px;align-items:flex-end;margin-top:10px">
@@ -1783,6 +1803,22 @@ function bind(h){
       if(!r.ok){c.rate=before.rate;c.rateMode=before.rateMode;toast('ماحفظتش: '+r.err);return}
       toast('الفايدة اتحفظت ✔');render();
     };
+    $$('[data-sell]').forEach(function(b){b.onclick=async function(){
+      if(!can('customers','edit'))return deny();
+      const k=b.dataset.sell;
+      const map={totPrice:'#sellTot',down:'#sellDown',pay1:'#sellPay1',pay2:'#sellPay2',rem1:'#sellRem1',rem2:'#sellRem2'};
+      const el=$(map[k]);if(!el)return;
+      const raw=String(el.value||'').trim();
+      if(raw!==''&&sellNum(raw)==null){toast('اكتب رقم صحيح');return}
+      const had=Object.prototype.hasOwnProperty.call(c,k),before=c[k];
+      if(raw===''){delete c[k]}else{c[k]=raw}
+      b.disabled=true;const lbl=b.textContent;b.textContent='بيتحفظ…';
+      const r=await saveNow(c);
+      b.disabled=false;
+      if(!r.ok){if(had){c[k]=before}else{delete c[k]}b.textContent=lbl;toast('ماحفظتش: '+r.err);return}
+      b.textContent='اتحفظ ✔';toast('اتحفظ ✔');
+      setTimeout(function(){const y=window.scrollY;render();window.scrollTo(0,y)},500);
+    }});
     const ec=$('#editCust');if(ec)ec.onclick=()=>custEditModal(c);
     const mb=$('#missBtn');if(mb)mb.onclick=()=>missingModal(c);
     [['#upIdC','#upIdFC','cid'],['#upIdG','#upIdFG','gid']].forEach(function(pr){
