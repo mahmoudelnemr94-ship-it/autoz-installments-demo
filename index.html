@@ -528,6 +528,13 @@ function paperIssues(c){
 const PRINT_DEF={size:'A4',orient:'portrait',margin:0,fit:true,scale:100,bw:false};
 function printOpts(){try{return Object.assign({},PRINT_DEF,JSON.parse(localStorage.getItem('paperPrintOpts')||'{}'))}catch(e){return Object.assign({},PRINT_DEF)}}
 function savePrintOpts(o){try{localStorage.setItem('paperPrintOpts',JSON.stringify(o))}catch(e){}}
+function printOptsFor(o){
+  const base=printOpts();
+  try{
+    if(!localStorage.getItem('paperPrintOpts')&&o&&o.paper)Object.assign(base,o.paper);
+  }catch(e){}
+  return base;
+}
 function paperCss(o){
   const size=(o.size==='A5'?'A5':'A4')+' '+(o.orient==='landscape'?'landscape':'portrait');
   return '@page{size:'+size+';margin:'+(Number(o.margin||0))+'mm}';
@@ -540,7 +547,7 @@ function pageBoxPx(o){
 function fitZoom(o,dd){
   const box=pageBoxPx(o),m=Number(o.margin||0)*3.7795275591;
   if(!o.fit)return Math.max(.4,Math.min(1.6,(Number(o.scale)||100)/100));
-  let els=[];try{els=[].slice.call(dd.querySelectorAll('.doc'))}catch(e){}
+  let els=[];try{els=[].slice.call(dd.querySelectorAll('.doc, .note'))}catch(e){}
   if(!els.length&&dd&&dd.body)els=[dd.body];
   let maxH=0,maxW=0;
   els.forEach(function(d){maxH=Math.max(maxH,d.scrollHeight||0);maxW=Math.max(maxW,d.scrollWidth||0)});
@@ -582,12 +589,12 @@ function printOptsBar(o,onChange){
   });
   return wrap;
 }
-function printHtml(html){
+function printHtml(html,poIn){
   const old=document.getElementById('printFrame');if(old)old.remove();
   const f=document.createElement('iframe');f.id='printFrame';
   f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';
   document.body.appendChild(f);
-  const po=printOpts();
+  const po=poIn||printOpts();
   html=html.replace('</head>','<style>'+paperCss(po)+'</style></head>');
   const d=f.contentWindow.document;d.open();d.write(html);d.close();
   setTimeout(function(){
@@ -613,7 +620,7 @@ function openDocPreview(o){
   hint.style.cssText='padding:6px 10px;background:#232323;color:#aaa;font-size:12px;line-height:1.6';
   hint.textContent='دوس على أي خانة في الورقة وعدّلها — اللي بتشوفه هو اللي بيتطبع. التعديل ده للطباعة بس ومش بيغيّر بيانات العميل.';
   const baseHint=hint.textContent;
-  const po=printOpts();
+  const po=printOptsFor(o);
   const optRow=printOptsBar(po,function(){applyPo()});
   const wrap=document.createElement('div');
   wrap.style.cssText='flex:1;overflow:auto;background:#333';
@@ -689,7 +696,7 @@ function openDocPreview(o){
 }
 function printNotes(c,notes,mode){
   if(!notes||!notes.length)return;
-  printHtml(noteDocHtml(c,notes,mode));
+  printHtml(noteDocHtml(c,notes,mode),printOptsFor({paper:(mode==='a4'?{size:'A4',orient:'portrait'}:{size:'A5',orient:'landscape'})}));
 }
 function notesCard(c){
   const ns=(c.notes||[]);
@@ -707,7 +714,7 @@ function printNotesModal(c,notes){
     const mode=d.querySelector('#prMode').value;
     const key=c.id+':notes:'+mode+':'+notes.map(function(n){return n.no}).join(',');
     const css=(mode==='a4'?'@page{size:A4 portrait;margin:0}':'@page{size:A5 landscape;margin:0}')+NOTE_CSS;
-    openDocPreview({title:'معاينة الكمبيالات — '+cname(c),css:css,
+    openDocPreview({title:'معاينة الكمبيالات — '+cname(c),css:css,paper:(mode==='a4'?{size:'A4',orient:'portrait'}:{size:'A5',orient:'landscape'}),
       body:PAPER_EDITS[key]||notes.map(function(n){return noteHtml(c,n)}).join(''),
       keep:function(b){if(b===null)delete PAPER_EDITS[key];else PAPER_EDITS[key]=b}});
     d.remove();
@@ -1168,7 +1175,7 @@ function papersModal(c){
     const parts=[];if(w.biaa)parts.push(docBiaa(c));if(w.iqrar)parts.push(docIqrar(c));if(w.aqd)parts.push(docAqd(c));
     if(!parts.length){toast('اختار ورقة واحدة على الأقل');return}
     const key=c.id+':papers:'+(w.biaa?'1':'0')+(w.iqrar?'1':'0')+(w.aqd?'1':'0');
-    openDocPreview({title:'معاينة الأوراق — '+cname(c),css:DOC_CSS,warn:paperIssues(c),issues:function(){return paperIssues(c)},
+    openDocPreview({title:'معاينة الأوراق — '+cname(c),css:DOC_CSS,warn:paperIssues(c),issues:function(){return paperIssues(c)},paper:{size:'A4',orient:'portrait'},
       body:PAPER_EDITS[key]||parts.join(''),
       rebuild:function(){
         const w2={biaa:d.querySelector('#pk1').checked,iqrar:d.querySelector('#pk2').checked,aqd:d.querySelector('#pk3').checked};
