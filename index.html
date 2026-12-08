@@ -534,6 +534,13 @@ function paperIssues(c){
   if(price>0&&Math.abs((i.paid+i.remaining)-price)>0.5)out.push('المدفوع + المتبقي = '+fmt(i.paid+i.remaining)+' ج.م، والسعر '+fmt(price)+' ج.م');
   return out;
 }
+function priceMismatch(c){
+  const t=sellNum(c.totPrice);
+  if(t==null)return '';
+  const s=saleTotal(c);
+  if(Math.abs(t-s)<0.5)return '';
+  return 'إجمالي تمن السيارة اللي انت كتبته '+fmt(t)+' ج.م، وسعر البيع المحسوب (سعر العربية + الفايدة) '+fmt(s)+' ج.م — الرقمين مختلفين. الورقة هتطبع رقمك، والقسط محسوب على السعر المحسوب. راجعهم قبل الطباعة.';
+}
 const PRINT_DEF={size:'A4',orient:'portrait',margin:0,fit:true,scale:100,bw:false};
 function printOpts(){try{return Object.assign({},PRINT_DEF,JSON.parse(localStorage.getItem('paperPrintOpts')||'{}'))}catch(e){return Object.assign({},PRINT_DEF)}}
 function savePrintOpts(o){try{localStorage.setItem('paperPrintOpts',JSON.stringify(o))}catch(e){}}
@@ -1164,7 +1171,7 @@ function docVals(c){
     color:c.color||'',plate:c.plate||'',vin:c.vin||'',engine:c.engine||'',supplier:c.supplier||'',
     delivery:fmtSlash(c.deliveryDate),down:(c.down?fmt(c.down):''),
     paid:fmt(i.paid||0),paidDate:pays.length?fmtD(pays[pays.length-1].date):'',
-    remaining:(sellNum(c.rem1)!=null?fmt(sellNum(c.rem1)):fmt(i.remaining||0)),remainingDue:lastItem?fmtSlash(lastItem.date):'',
+    remaining:(sellNum(c.rem1)!=null?fmt(sellNum(c.rem1)):''),remainingDue:lastItem?fmtSlash(lastItem.date):'',
     totPrice:fmt(sellNum(c.totPrice)!=null?sellNum(c.totPrice):saleTotal(c)),
     rem2:(sellNum(c.rem2)!=null?fmt(sellNum(c.rem2)):''),
     monthly:(effMonthly(c)?fmt(effMonthly(c)):''),months:(c.months?String(c.months):''),
@@ -1273,11 +1280,14 @@ function papersModal(c){
     '<label class="chk"><input type="checkbox" id="pk3" checked><span>عقد بيع سيارة</span></label>'+
     (miss.length?'<div class="sub" style="margin-top:10px;color:var(--warn)">ناقص في بيانات العميل: '+esc(miss.join(' · '))+' — الخانات دي هتطلع فاضية.</div>':'')+
     '<div class="sub" id="pkIss" style="margin-top:8px;font-weight:700"></div>'+
+    '<div class="sub" id="pkPrice" style="margin-top:8px;font-weight:700;color:var(--warn)"></div>'+
     '<div class="sub" style="margin-top:6px">مقاس الورق والاتجاه والهامش والنسبة وأبيض/أسود: من جوه «معاينة وتعديل» فوق — وبتتحفظ وتفضل للمرة الجاية.</div>'+
     (needsDown(c)?'<button class="btn2" id="pkDown" style="margin-top:8px;width:100%;border-color:var(--bad);color:var(--bad)">سجّل المقدم '+fmt(Number(c.down||0))+' ج.م كدفعة في سجل العميل</button>':'')+
     '<div class="row" style="gap:8px;margin-top:12px"><button class="btn" id="pkGo" style="flex:2">طباعة</button><button class="btn2" id="pkPrev" style="flex:1.6">معاينة وتعديل</button><button class="btn2" id="pkNo" style="flex:1">إلغاء</button></div>');
   const pkGo=d.querySelector('#pkGo'),pkIss=d.querySelector('#pkIss');
   function lockUI(){
+    const pw=d.querySelector('#pkPrice');
+    if(pw){const pm=priceMismatch(c);pw.textContent=pm?('⚠ '+pm):'';}
     const iss=paperIssues(c);
     if(!iss.length){
       pkGo.disabled=false;pkGo.style.opacity='1';pkGo.style.cursor='pointer';pkGo.textContent='طباعة';
@@ -1357,6 +1367,7 @@ function vCustomer(id){
   <div class="card" id="sellCard"><div class="row"><b>بيانات البيع</b><span class="sub">بتطلع في ورقة «بيعة أقساط» في نفس أماكنها</span></div>
    <div class="sub" style="margin-top:6px">اللي تسيبه فاضي، الورقة بتطبع فيه الحساب التلقائي (المقدم والمدفوع والمتبقي) — إلا «المبلغ المتبقي (تاني)» بيفضل فاضي.</div>
    <div class="row" style="gap:8px;align-items:flex-end;margin-top:10px"><label class="f" style="flex:1">إجمالي تمن السيارة<input class="in sm" id="sellTot" inputmode="decimal" value="${sellVal(c.totPrice)}" placeholder="${fmt(ri.sale)}"></label><button class="btn2" data-sell="totPrice" style="min-width:76px;padding:10px">حفظ</button></div>
+   ${priceMismatch(c)?'<div class="sub" style="color:var(--warn);margin-top:6px">⚠ '+esc(priceMismatch(c))+'</div>':''}
    <div class="row" style="gap:8px;align-items:flex-end;margin-top:8px"><label class="f" style="flex:1">المقدم<input class="in sm" id="sellDown" inputmode="decimal" value="${sellVal(c.down)}" placeholder="0"></label><button class="btn2" data-sell="down" style="min-width:76px;padding:10px">حفظ</button></div>
    <div class="row" style="gap:8px;align-items:flex-end;margin-top:8px"><label class="f" style="flex:1">المبلغ المدفوع<input class="in sm" id="sellPay1" inputmode="decimal" value="${sellVal(c.pay1)}" placeholder="${fmt(i.paid)}"></label><button class="btn2" data-sell="pay1" style="min-width:76px;padding:10px">حفظ</button></div>
    <div class="row" style="gap:8px;align-items:flex-end;margin-top:8px"><label class="f" style="flex:1">المبلغ المدفوع (تاني)<input class="in sm" id="sellPay2" inputmode="decimal" value="${sellVal(c.pay2)}" placeholder="—"></label><button class="btn2" data-sell="pay2" style="min-width:76px;padding:10px">حفظ</button></div>
