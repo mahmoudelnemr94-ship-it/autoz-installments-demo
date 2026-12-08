@@ -771,6 +771,7 @@ async function exportBackup(){
   if(btn){btn.disabled=false;btn.textContent='تنزيل نسخة'}
   toast(failImg?('اتنزل الملف، بس '+failImg+' صورة مش اتنزلت. جرّب تاني.'):('اتنزل الملف: '+okImg+' صورة مع البيانات'));
 }
+async function awaitFlush(){for(var i=0;i<40;i++){if(!flushing){await flush();if(!flushing)return true}await new Promise(function(r){setTimeout(r,500)})}return false}
 async function importBackup(file){
   if(ME&&ME.role!=='admin')return deny();
   var d=null;
@@ -783,6 +784,7 @@ async function importBackup(file){
   for(const c of (d.cheques||[])){S.cheques=S.cheques||[];if(!S.cheques.find(function(x){return x.id===c.id}))S.cheques.push(c)}
   for(const e of (d.expenses||[])){S.expenses=S.expenses||[];if(!S.expenses.find(function(x){return x.id===e.id}))S.expenses.push(e)}
   save();render();
+  await awaitFlush();
   var done=0,failed=noImg;
   for(const r of (d.receipts||[])){
     if(!r.data)continue;
