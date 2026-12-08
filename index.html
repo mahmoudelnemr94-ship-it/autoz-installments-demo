@@ -393,7 +393,7 @@ const NOTE_CSS='*{box-sizing:border-box}body{margin:0;background:#fff;color:#000
  '.note{width:210mm;height:148mm;padding:7mm 8mm 6mm 32mm;position:relative;overflow:hidden;font-size:11px;line-height:1.9;page-break-after:always;break-after:page}'+
  '.note:last-child{page-break-after:auto;break-after:auto}'+
  '.nt-logo{position:absolute;left:4mm;top:6mm;height:136mm;width:26mm;object-fit:contain}'+
- '.nt-title{text-align:center;font-size:20px;font-weight:800;letter-spacing:5px;margin:1mm 0 5mm}'+
+ '.nt-title{text-align:center;font-size:20px;font-weight:800;letter-spacing:5px;margin:1mm 0 5mm}'+'.nt-fileno{position:absolute;right:8mm;top:4.5mm;font-size:9px;font-weight:800}'+
  '.nt-line{display:flex;align-items:flex-end;gap:4px;margin:3mm 0;font-size:11px}'+
  '.nt-line>b{white-space:nowrap;font-weight:800}'+
  '.fl{display:inline-block;border-bottom:1px dotted #000;padding:0 4px;font-weight:700;line-height:1.35;vertical-align:bottom;min-width:14mm}'+
@@ -412,7 +412,8 @@ function noteVals(c,n){
   const pounds=Math.floor(amt),pi=Math.round((amt-pounds)*100);
   return {name:cname(c),addr:(c.idAddress||c.address||''),town:(c.town||''),
     amount_fig:fmt(amt),paid_fig:fmt(i.paid||0),pounds:fmt(pounds),piasters:pad2(pi),
-    words:tafqeetWords(amt),day:''};
+    words:tafqeetWords(amt),day:'',
+    fileTag:((c.fileNo||c.pageNo)?((c.fileNo?'ملف '+String(c.fileNo).trim():'')+(c.fileNo&&c.pageNo?' · ':'')+(c.pageNo?'صفحة '+String(c.pageNo).trim():'')):'')};
 }
 function noteFill(t,v){
   let out=t;
@@ -422,6 +423,7 @@ function noteFill(t,v){
 function noteHtml(c,n){
   const v=noteVals(c,n);
   return '<div class="note">'+(NOTE_LOGO_URL?'<img class="nt-logo" src="'+NOTE_LOGO_URL+'" alt="">':'')+
+    (v.fileTag?'<div class="nt-fileno">'+esc(v.fileTag)+'</div>':'')+
     '<div class="nt-title">'+esc(NOTE_TITLE)+'</div>'+
     '<div class="nt-line"><b>الاسم /</b><span class="fl">'+esc(v.name)+'</span></div>'+
     '<div class="nt-line"><b>العنوان /</b><span class="fl">'+esc(v.addr)+'</span><b>البلد /</b><span class="fl">'+esc(v.town)+'</span></div>'+
@@ -1100,7 +1102,7 @@ const DOC_CSS='*{box-sizing:border-box}@page{size:A4 portrait;margin:0}body{marg
  '.dhead img{height:15mm;display:block;margin:0 auto 2px}'+
  '.dco{font-size:15px;font-weight:800}'+
  '.dmgr{font-size:10px;margin-top:1px}'+
- '.dtop{display:flex;justify-content:space-between;font-size:10.5px;margin-top:4px;gap:8px}'+
+ '.dtop{display:flex;justify-content:space-between;font-size:10.5px;margin-top:4px;gap:8px}'+'.ftag{font-size:9.5px;font-weight:800;white-space:nowrap}'+
  '.dtitle{text-align:center;font-size:16px;font-weight:800;margin:5px 0 4px;letter-spacing:.4px}'+
  '.dsec{border:1px solid #000;font-weight:800;font-size:10.5px;text-align:center;padding:0 0 1px;margin:7px 0 3px}'+
  '.ln{display:flex;align-items:flex-end;gap:5px;margin:3px 0;font-size:11px}'+
@@ -1131,8 +1133,10 @@ function docVals(c){
     firstDue:fmtSlash(c.firstDue),ownership:c.ownershipKept||'',namedTo:c.carNamedTo||'',
     papers:fmtSlash(c.papersDate),note:c.note||'',
     price:fmt(c.price||0),priceWords:tafqeet(c.price||0),branch:c.branch||'',
+    fileNo:(c.fileNo==null?'':String(c.fileNo).trim()),pageNo:(c.pageNo==null?'':String(c.pageNo).trim()),
     company:DOC_COMPANY,manager:DOC_MANAGER,alt:DOC_ALT
   };
+  {const fn=v.fileNo,pn=v.pageNo;v.fileTag=(fn||pn)?(' · '+(fn?('ملف '+fn):'')+(fn&&pn?' · ':'')+(pn?('صفحة '+pn):'')):'';}
   v.p1=inst[0]?(fmt(inst[0].amount)+' ج.م'):'';v.p1d=inst[0]?fmtSlash(inst[0].date):'';
   v.p2=inst[1]?(fmt(inst[1].amount)+' ج.م'):'';v.p2d=inst[1]?fmtSlash(inst[1].date):'';
   v.p3=inst[2]?(fmt(inst[2].amount)+' ج.م'):'';v.p3d=inst[2]?fmtSlash(inst[2].date):'';
@@ -1151,7 +1155,7 @@ function docHead(){
   return '<div class="dhead">'+(DOC_LOGO?'<img src="'+DOC_LOGO+'" alt="">':'')+
     '<div class="dco">'+esc(DOC_COMPANY)+'</div><div class="dmgr">'+esc(DOC_MANAGER)+'</div><div class="dmgr">'+esc(DOC_ALT)+'</div></div>';
 }
-const DOC_BIA='<div class="dtop"><span>عملية بيع اقساط شهرية</span><span>اليوم / <b>{{dayName}}</b></span><span>التاريخ : <b>{{cdate}}</b></span></div>'+
+const DOC_BIA='<div class="dtop"><span>عملية بيع اقساط شهرية</span><span>اليوم / <b>{{dayName}}</b></span><span>التاريخ : <b>{{cdate}}</b><span class="ftag">{{fileTag}}</span></span></div>'+
  '<div class="dtitle">بيعة أقساط</div>'+
  '<div class="dsec">بيانات خاصة بالعميل</div>'+
  '<div class="ln"><b>اسم العميل /</b><span class="fl">{{name}}</span></div>'+
@@ -1184,12 +1188,12 @@ const DOC_IQ='<div class="dtitle">إقرار استلام سيارة</div>'+
  '<div class="p">المقيم في/ <span class="fl">{{addr}}</span></div>'+
  '<div class="p">بأنني استلمت السيارة ماركة/ <span class="fl">{{kind}}</span> موديل/ <span class="fl">{{model}}</span> رقم/ <span class="fl">{{plate}}</span></div>'+
  '<div class="p">شاسيه/ <span class="fl">{{vin}}</span> موتور/ <span class="fl">{{engine}}</span> اللون/ <span class="fl">{{color}}</span></div>'+
- '<div class="p">من شركة الزيات موتورز لتجارة السيارات ويمثلها م/ خالد احمد السيد محمد &nbsp;&nbsp; يوم/ <b>{{iqDay}}</b> &nbsp;&nbsp; الموافق/ <b>{{iqDate}}</b></div>'+
+ '<div class="p">من شركة الزيات موتورز لتجارة السيارات ويمثلها م/ خالد احمد السيد محمد &nbsp;&nbsp; يوم/ <b>{{iqDay}}</b> &nbsp;&nbsp; الموافق/ <b>{{iqDate}}</b><span class="ftag">{{fileTag}}</span></div>'+
  '<div class="p">{{iq1}}</div><div class="p">{{iq2}}</div><div class="p">{{iq3}}</div>'+
  '<div class="sig"><div><b>الشهود</b><div class="l">الاسم/</div><div class="l">التوقيع/</div></div><div><b>المقر بما فيه</b><div class="l">الاسم/</div><div class="l">التوقيع/</div></div></div>';
 const DOC_AQD='<div class="dtitle">عقد بيع سيارة</div>'+
  '<div class="p" style="text-align:center;font-weight:800">{{aqdTitle}}</div>'+
- '<div class="p">أنه في يوم <b>{{dayName}}</b> الموافق <b>{{cdate}}</b></div>'+
+ '<div class="p">أنه في يوم <b>{{dayName}}</b> الموافق <b>{{cdate}}</b><span class="ftag">{{fileTag}}</span></div>'+
  '<div class="p">أولاً: باع السيد / <span class="fl" style="min-width:80mm">{{seller}}</span></div>'+
  '<div class="p">وعنوانه / <span class="fl" style="min-width:100mm">{{sellerAddr}}</span></div>'+
  '<div class="p">إلى السيد / <span class="fl" style="min-width:50mm">{{name}}</span> رقم <span class="fl">{{nid}}</span> : موبيل <span class="fl">{{phone}}</span></div>'+
