@@ -696,7 +696,7 @@ function vAdmin(){
   <div class="card"><div class="row"><b>الحسابات (${USERS.length})</b><button class="btn2" id="addUser">+ موظف جديد</button></div>
   <div class="sub" style="margin-top:6px">كل موظف بيشوف عملاء فرعه بس، وانت بتشوف كل الفروع.</div>${rows}</div>
   ${oldN?`<div class="card"><b>بيانات المتصفح القديمة</b><div class="sub">فيه ${oldN} عميل متسجلين في المتصفح ده من النسخة القديمة. ترفعهم للسيرفر مرة واحدة؟</div><button class="btn" id="migBtn" style="width:100%;margin-top:10px">رفع بيانات المتصفح</button></div>`:''}
-  <div class="card"><b>نسخة احتياطية</b><div class="sub">نزّل كل البيانات في ملف على جهازك، أو رجّعها لو حصلت مشكلة.</div>
+  <div class="card"><b>نسخة احتياطية</b><div class="sub">الملف فيه كل العملاء والشيكات والمصروفات ومعاهم صور الإيصالات نفسها، مش روابط. سيب الملف في مكان آمن.</div>
   <div class="row" style="gap:8px;margin-top:10px"><button class="btn" id="expBtn" style="flex:1">تنزيل نسخة</button><button class="btn2" id="impBtn">استرجاع</button></div>
   <input type="file" id="impFile" accept="application/json" hidden></div>
   <div class="card"><b>الفروع</b><div class="sub">${BRANCHES.length?BRANCHES.map(esc).join(' · '):'لسه مفيش فروع'}</div></div>`;
@@ -747,26 +747,59 @@ function editUserModal(u){
     }catch(e){d.querySelector('#eErr').textContent=e.message}
   };
 }
-function exportBackup(){
-  const data={app:'zayat-installments',at:new Date().toISOString(),customers:S.customers,cheques:S.cheques,expenses:S.expenses,receipts:RECEIPTS};
-  const blob=new Blob([JSON.stringify(data,null,1)],{type:'application/json'});
-  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='zayat-backup-'+todayISO()+'.json';
-  document.body.appendChild(a);a.click();a.remove();toast('اتنزل الملف');
-}
-function importBackup(file){
-  const fr=new FileReader();
-  fr.onload=()=>{
+function recPubUrl(p){return SUPA.url+'/storage/v1/object/public/inst-receipts/'+p}
+function blobToB64(bl){return new Promise(function(res,rej){var fr=new FileReader();fr.onload=function(){res(String(fr.result))};fr.onerror=rej;fr.readAsDataURL(bl)})}
+function b64ToBlob(durl,mime){var b=atob(String(durl).split(',')[1]||'');var u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return new Blob([u],{type:mime||'image/jpeg'})}
+async function exportBackup(){
+  if(ME&&ME.role!=='admin')return deny();
+  var btn=document.getElementById('expBtn');
+  if(btn){btn.disabled=true;btn.textContent='بيتجهز…'}
+  var out={app:'zayat-installments',v:2,at:new Date().toISOString(),customers:S.customers,cheques:S.cheques,expenses:S.expenses,receipts:[]};
+  var okImg=0,failImg=0,n=0;
+  for(const r of (RECEIPTS||[])){
+    var item={id:r.id,customer_id:r.customer_id,path:r.path,mime:r.mime,size_bytes:r.size_bytes,label:r.label,created_at:r.created_at};
     try{
-      const d=JSON.parse(fr.result);
-      const nc=(d.customers||[]).length,nh=(d.cheques||[]).length,ne=(d.expenses||[]).length;
-      if(!confirm('هيتم ضم '+nc+' عميل و'+nh+' شيك و'+ne+' مصروف للبيانات الموجودة. نكمل؟'))return;
-      for(const c of (d.customers||[])){if(!S.customers.find(x=>x.id===c.id))S.customers.push(c)}
-      for(const c of (d.cheques||[])){S.cheques=S.cheques||[];if(!S.cheques.find(x=>x.id===c.id))S.cheques.push(c)}
-      for(const e of (d.expenses||[])){S.expenses=S.expenses||[];if(!S.expenses.find(x=>x.id===e.id))S.expenses.push(e)}
-      save();toast('اتضافت. بيترفع للسيرفر…');render();
-    }catch(e){toast('الملف مش سليم')}
-  };
-  fr.readAsText(file);
+      var rr=await fetch(recPubUrl(r.path),{cache:'no-store'});
+      if(rr.ok){var bl=await rr.blob();item.data=await blobToB64(bl);okImg++}else{failImg++}
+    }catch(e){failImg++}
+    out.receipts.push(item);n++;
+    if(btn)btn.textContent='بيتنزّل… '+n+' صورة';
+  }
+  var blob=new Blob([JSON.stringify(out)],{type:'application/json'});
+  var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='zayat-backup-'+todayISO()+'.json';
+  document.body.appendChild(a);a.click();a.remove();
+  if(btn){btn.disabled=false;btn.textContent='تنزيل نسخة'}
+  toast(failImg?('اتنزل الملف، بس '+failImg+' صورة مش اتنزلت. جرّب تاني.'):('اتنزل الملف: '+okImg+' صورة مع البيانات'));
+}
+async function importBackup(file){
+  if(ME&&ME.role!=='admin')return deny();
+  var d=null;
+  try{d=JSON.parse(await file.text())}catch(e){toast('الملف مش سليم');return}
+  var nc=(d.customers||[]).length,nh=(d.cheques||[]).length,ne=(d.expenses||[]).length;
+  var withImg=(d.receipts||[]).filter(function(r){return !!r.data}).length;
+  var noImg=(d.receipts||[]).length-withImg;
+  if(!confirm('هيتم ضم '+nc+' عميل و'+nh+' شيك و'+ne+' مصروف و'+withImg+' صورة للبيانات الموجودة. نكمل؟'))return;
+  for(const c of (d.customers||[])){if(!S.customers.find(function(x){return x.id===c.id}))S.customers.push(c)}
+  for(const c of (d.cheques||[])){S.cheques=S.cheques||[];if(!S.cheques.find(function(x){return x.id===c.id}))S.cheques.push(c)}
+  for(const e of (d.expenses||[])){S.expenses=S.expenses||[];if(!S.expenses.find(function(x){return x.id===e.id}))S.expenses.push(e)}
+  save();render();
+  var done=0,failed=noImg;
+  for(const r of (d.receipts||[])){
+    if(!r.data)continue;
+    if((RECEIPTS||[]).some(function(x){return x.id===r.id})){done++;continue}
+    try{
+      var bl=b64ToBlob(r.data,r.mime);
+      var path=r.customer_id+'/'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)+'.jpg';
+      var up=await fetch(SUPA.url+'/storage/v1/object/inst-receipts/'+path,{method:'POST',headers:{'apikey':SUPA.key,'Authorization':'Bearer '+SUPA.key,'Content-Type':'image/jpeg'},body:bl});
+      if(!up.ok)throw new Error('upload');
+      await rpc('inst_add_receipt',{p_token:TOKEN,p_id:r.id,p_customer:r.customer_id,p_path:path,p_mime:r.mime||'image/jpeg',p_size:bl.size,p_label:r.label||null});
+      RECEIPTS.push({id:r.id,customer_id:r.customer_id,path:path,mime:r.mime||'image/jpeg',size_bytes:bl.size,label:r.label,created_at:r.created_at,deleted:false});
+      done++;
+    }catch(e){failed++}
+    if((done+failed)%5===0)toast('استرجاع الصور: '+done+' خلصوا');
+  }
+  render();
+  toast('خلص: '+done+' صورة رجعت'+(failed?' · '+failed+' صورة مش رجعت':''));
 }
 function migrateLocal(){
   let o=null;try{o=JSON.parse(localStorage.getItem(KEY))}catch(e){}
