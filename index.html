@@ -947,9 +947,20 @@ function papersModal(c){
   const v=docVals(c);
   const miss=[];
   if(!v.nid)miss.push('الرقم القومي للعميل');
+  if(!v.addr)miss.push('عنوان البطاقة');
+  if(!v.home)miss.push('عنوان السكن');
+  if(!c.town)miss.push('المدينة');
   if(!v.plate)miss.push('رقم السيارة');
   if(!v.vin)miss.push('رقم الشاسيه');
-  if(!v.addr)miss.push('عنوان البطاقة');
+  if(!v.engine)miss.push('رقم الماتور');
+  if(!v.color)miss.push('اللون');
+  if(!v.supplier)miss.push('المورد');
+  if(!v.guar)miss.push('اسم الضامن');
+  if(!v.guarNid)miss.push('الرقم القومي للضامن');
+  if(!v.guarPhone)miss.push('تليفون الضامن');
+  if(!c.guarAddr)miss.push('عنوان الضامن');
+  if(!c.saleDate)miss.push('تاريخ البيع (العقد هيتطبع بتاريخ النهارده)');
+  if(!c.deliveryDate)miss.push('تاريخ استلام السيارة');
   const d=modal('<h3>طباعة أوراق '+esc(cname(c))+'</h3><div class="sub">كل ورقة على صفحة A4 لوحدها، أبيض وأسود.</div>'+
     '<label class="chk"><input type="checkbox" id="pk1" checked><span>بيعة أقساط</span></label>'+
     '<label class="chk"><input type="checkbox" id="pk2" checked><span>إقرار استلام سيارة</span></label>'+
