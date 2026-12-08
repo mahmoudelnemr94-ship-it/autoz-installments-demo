@@ -184,6 +184,8 @@ const TOK_KEY='zayat_tok_v1', CACHE_KEY='zayat_cache_v2';
 let S={customers:[],cheques:[],expenses:[]};
 let TOKEN=null,ME=null,USERS=[],BRANCHES=[],RECEIPTS=[],LASTSYNC=null,OFFLINE=false;
 const PUSHED={customers:{},cheques:{},expenses:{}};
+const DIRTY=new Set();
+window.addEventListener('beforeunload',function(e){if(DIRTY.size){e.preventDefault();e.returnValue='فيه خانات مش متحفظة';return e.returnValue}});
 let ALLC=null,flushing=false,needFlush=false,retryTimer=null,pollTimer=null;
 let NETMSG=null,NODATA=false,SAFE=false;
 const PERM_AREAS=[['customers','العملاء'],['payments','الدفعات'],['cheques','الشيكات'],['expenses','المصروفات'],['receipts','صور الإيصالات']];
@@ -503,6 +505,10 @@ function missingModal(c){
     const r=await saveNow(c);
     if(!r.ok){delete c[f.k];d.querySelector('#msErr').textContent='ماحفظتش على السيرفر: '+r.err;return}
     d.querySelector('#msErr').textContent='';
+    const sb=d.querySelector('#msSave');sb.textContent='اتحفظ ✔';sb.style.color='var(--ok)';
+    await new Promise(function(r2){setTimeout(r2,500)});
+    if(!document.body.contains(d))return;
+    sb.textContent='حفظ وكمّل';sb.style.color='';
     draw();
   };
   d.querySelector('#msSkip').onclick=function(){d.querySelector('#msErr').textContent='';idx++;draw()};
@@ -957,39 +963,111 @@ async function uploadIdPhotos(c,files,kind){
   const r=await uploadImages(c,files,ID_LABELS[kind],1400,0.7);
   toast(r.failed?(r.done+' اترفعوا و'+r.failed+' فشلوا'):('اترفع '+r.done+' صورة'));
 }
+const ED_FIELDS=[
+  {k:'vin',id:'edVin',label:'رقم الشاسيه (VIN)',ltr:1},
+  {k:'engine',id:'edEng',label:'رقم الماتور',ltr:1},
+  {k:'supplier',id:'edSup',label:'المورد'},
+  {k:'color',id:'edColor',label:'لون العربية'},
+  {k:'cond',id:'edCond',label:'زيرو ولا مستعمل',sel:[['','— مش محدد —'],['zero','زيرو'],['used','مستعمل']]},
+  {k:'saleDate',id:'edSale',label:'تاريخ البيع',date:1},
+  {k:'deliveryDate',id:'edDeliv',label:'تاريخ التسليم',date:1},
+  {k:'idAddress',id:'edIdAddr',label:'عنوان البطاقة (المكتوب في البطاقة)'},
+  {k:'homeAddress',id:'edHome',label:'عنوان السكن'},
+  {k:'town',id:'edTown',label:'البلد'},
+  {k:'guarantor',id:'edGName',label:'اسم الضامن'},
+  {k:'guarPhone',id:'edGPhone',label:'موبايل الضامن',ltr:1,tel:1},
+  {k:'guarAddr',id:'edGAddr',label:'عنوان الضامن'},
+  {k:'nid',id:'edNid',label:'الرقم القومي للعميل',ltr:1,nid:1},
+  {k:'guarNid',id:'edGuarNid',label:'الرقم القومي للضامن',ltr:1,nid:1},
+  {k:'plate',id:'edPlate',label:'رقم السيارة (اللوحة)'},
+  {k:'papersDate',id:'edPapers',label:'تاريخ تسليم أوراق السيارة',date:1},
+  {k:'ownershipKept',id:'edOwner',label:'حفظ الملكية'},
+  {k:'carNamedTo',id:'edNamed',label:'السيارة باسم'}
+];
 function custEditModal(c){
   if(!can('customers','edit'))return deny();
-  const v=k=>esc(c[k]==null?'':String(c[k]));
-  const d=modal(`<h3>بيانات ${esc(cname(c))}</h3><div class="sub">كلها اختيارية. اللي بتكتبه بيظهر في ملف العميل والكمبيالة.</div>
-  <label class="f">رقم الشاسيه (VIN)</label><input class="in sm" id="edVin" dir="ltr" value="${v('vin')}">
-  <label class="f">رقم الماتور</label><input class="in sm" id="edEng" dir="ltr" value="${v('engine')}">
-  <div class="row" style="gap:8px;align-items:flex-end"><label class="f" style="flex:1">المورد<input class="in sm" id="edSup" value="${v('supplier')}"></label><label class="f" style="flex:1">لون العربية<input class="in sm" id="edColor" value="${v('color')}"></label></div>
-  <label class="f">زيرو ولا مستعمل</label><select class="in sm" id="edCond"><option value="">— مش محدد —</option><option value="zero"${c.cond==='zero'?' selected':''}>زيرو</option><option value="used"${c.cond==='used'?' selected':''}>مستعمل</option></select>
-  <div class="row" style="gap:8px;align-items:flex-end"><label class="f" style="flex:1">تاريخ البيع<input class="in sm" type="date" id="edSale" value="${v('saleDate')}"></label><label class="f" style="flex:1">تاريخ التسليم<input class="in sm" type="date" id="edDeliv" value="${v('deliveryDate')}"></label></div>
-  <label class="f">عنوان البطاقة (المكتوب في البطاقة)</label><input class="in sm" id="edIdAddr" value="${v('idAddress')}" placeholder="العنوان اللي في بطاقة الرقم القومي">
-  <label class="f">عنوان السكن</label><input class="in sm" id="edHome" value="${v('homeAddress')}" placeholder="عنوانه اللي ساكن فيه">
-  <label class="f">البلد</label><input class="in sm" id="edTown" value="${v('town')}" placeholder="البلد أو القرية اللي في الكمبيالة">
-  <label class="f">اسم الضامن</label><input class="in sm" id="edGName" value="${v('guarantor')}">
-  <div class="row" style="gap:8px;align-items:flex-end"><label class="f" style="flex:1">موبايل الضامن<input class="in sm" id="edGPhone" dir="ltr" inputmode="tel" value="${v('guarPhone')}"></label><label class="f" style="flex:1">عنوان الضامن<input class="in sm" id="edGAddr" value="${v('guarAddr')}"></label></div>
-  <div class="row" style="gap:8px;align-items:flex-end"><label class="f" style="flex:1">الرقم القومي للعميل<input class="in sm" id="edNid" dir="ltr" inputmode="numeric" value="${v('nid')}"></label><label class="f" style="flex:1">الرقم القومي للضامن<input class="in sm" id="edGuarNid" dir="ltr" inputmode="numeric" value="${v('guarNid')}"></label></div>
-  <div class="row" style="gap:8px;align-items:flex-end"><label class="f" style="flex:1">رقم السيارة (اللوحة)<input class="in sm" id="edPlate" value="${v('plate')}"></label><label class="f" style="flex:1">تاريخ تسليم أوراق السيارة<input class="in sm" type="date" id="edPapers" value="${v('papersDate')}"></label></div>
-  <div class="row" style="gap:8px;align-items:flex-end"><label class="f" style="flex:1">حفظ الملكية<input class="in sm" id="edOwner" value="${v('ownershipKept')}" placeholder="مثال: حفظ ملكية للشركة"></label><label class="f" style="flex:1">السيارة باسم<input class="in sm" id="edNamed" value="${v('carNamedTo')}" placeholder="اسم اللي العربية باسمه"></label></div>
-  <div class="err" id="edErr"></div>
-  <div class="row" style="margin-top:10px;gap:10px"><button class="btn" id="edSave" style="flex:2">حفظ</button><button class="btn2" id="edNo" style="flex:1">إلغاء</button></div>`);
-  const g=id=>d.querySelector('#'+id).value.trim();
-  const set=(k,val)=>{if(val===''){delete c[k]}else{c[k]=val}};
-  d.querySelector('#edNo').onclick=()=>d.remove();
-  d.querySelector('#edSave').onclick=async()=>{
-    const phone=g('edGPhone');
-    if(phone&&phone.replace(/\D/g,'').length<8){d.querySelector('#edErr').textContent='راجع رقم موبايل الضامن';return}
-    set('vin',g('edVin'));set('engine',g('edEng'));set('supplier',g('edSup'));set('color',g('edColor'));set('cond',g('edCond'));
-    set('saleDate',g('edSale'));set('deliveryDate',g('edDeliv'));set('idAddress',g('edIdAddr'));set('homeAddress',g('edHome'));
-    set('guarantor',g('edGName'));set('guarPhone',phone);set('guarAddr',g('edGAddr'));
-    set('nid',g('edNid'));set('guarNid',g('edGuarNid'));set('plate',g('edPlate'));set('papersDate',g('edPapers'));set('ownershipKept',g('edOwner'));set('carNamedTo',g('edNamed'));set('town',g('edTown'));
+  const rows=ED_FIELDS.map(function(f){
+    const val=esc(c[f.k]==null?'':String(c[f.k]));
+    const inp=f.sel
+      ? '<select class="in sm" id="'+f.id+'">'+f.sel.map(function(o){return '<option value="'+o[0]+'"'+(String(c[f.k]||'')===o[0]?' selected':'')+'>'+o[1]+'</option>'}).join('')+'</select>'
+      : '<input class="in sm" id="'+f.id+'" '+(f.date?'type="date" ':'')+(f.ltr?'dir="ltr" ':'')+(f.tel?'inputmode="tel" ':'')+(f.nid?'inputmode="numeric" ':'')+'value="'+val+'">';
+    return '<div class="edrow" style="margin-top:9px">'+
+      '<label class="f" style="display:flex;align-items:center;gap:6px">'+esc(f.label)+
+        '<span id="dot_'+f.id+'" style="width:8px;height:8px;border-radius:50%;background:var(--warn);display:inline-block;visibility:hidden"></span></label>'+
+      '<div class="row" style="gap:6px;align-items:center">'+inp+
+        '<button class="btn2" data-for="'+f.id+'" data-dirty="0" style="min-width:88px;padding:9px 10px;white-space:nowrap">حفظ</button></div>'+
+      '<div class="err" id="err_'+f.id+'" style="display:none;margin-top:4px"></div></div>';
+  }).join('');
+  const d=modal('<h3>بيانات '+esc(cname(c))+'</h3><div class="sub">كل خانة جنبها «حفظ» لوحدها، أو «حفظ الكل» مرة واحدة. النقطة الصفراء معناها تعديل لسه مش متحفظ.</div>'+
+    '<div class="row" style="gap:8px;margin-top:10px;align-items:center"><button class="btn" id="edAll" style="flex:2">حفظ الكل</button><span class="sub" id="edState"></span></div>'+
+    '<div style="max-height:50vh;overflow:auto;padding:0 2px">'+rows+'</div>'+
+    '<div class="err" id="edErr"></div>'+
+    '<div class="row" style="margin-top:10px;gap:10px"><button class="btn2" id="edNo" style="flex:1">إغلاق</button></div>');
+  function st(){
+    const n=ED_FIELDS.filter(function(f){return d.querySelector('[data-for="'+f.id+'"]').dataset.dirty==='1'}).length;
+    const el=d.querySelector('#edState');
+    el.textContent=n?('فيه '+n+' خانة مش متحفظة'):'كله متحفظ ✔';
+    el.style.color=n?'var(--warn)':'var(--ok)';
+  }
+  function mark(f){
+    const el=d.querySelector('#'+f.id),btn=d.querySelector('[data-for="'+f.id+'"]'),dot=d.querySelector('#dot_'+f.id),err=d.querySelector('#err_'+f.id);
+    const changed=(el.value.trim()||'')!==(String(c[f.k]==null?'':c[f.k]).trim());
+    if(changed){btn.dataset.dirty='1';btn.textContent='حفظ';btn.style.color='';btn.style.borderColor='';dot.style.visibility='visible';DIRTY.add(f.id);}
+    else{btn.dataset.dirty='0';dot.style.visibility='hidden';DIRTY.delete(f.id);}
+    if(err)err.style.display='none';
+    st();
+  }
+  async function saveField(f){
+    const el=d.querySelector('#'+f.id),btn=d.querySelector('[data-for="'+f.id+'"]'),dot=d.querySelector('#dot_'+f.id),err=d.querySelector('#err_'+f.id);
+    const val=el.value.trim();
+    if(f.tel&&val&&val.replace(/\D/g,'').length<8){err.textContent='راجع رقم التليفون';err.style.display='block';return}
+    if(f.nid&&val&&val.replace(/\D/g,'').length<14){err.textContent='الرقم القومي ١٤ رقم';err.style.display='block';return}
+    const before=c[f.k];
+    if(val===''){delete c[f.k]}else{c[f.k]=val}
+    btn.disabled=true;btn.textContent='بيتحفظ…';err.style.display='none';
     const r=await saveNow(c);
-    if(!r.ok){d.querySelector('#edErr').textContent='ماحفظتش على السيرفر: '+r.err;return}
-    d.remove();render();toast('البيانات اتحفظت ✔');
+    btn.disabled=false;
+    if(r.ok){
+      btn.dataset.dirty='0';btn.textContent='اتحفظ ✔';btn.style.color='var(--ok)';btn.style.borderColor='#1f6d4d';
+      dot.style.visibility='hidden';DIRTY.delete(f.id);
+    }else{
+      if(before===undefined)delete c[f.k];else c[f.k]=before;
+      el.value=before==null?'':String(before);
+      btn.textContent='حفظ';
+      err.textContent='ماحفظتش على السيرفر: '+r.err;err.style.display='block';
+    }
+    st();
+  }
+  ED_FIELDS.forEach(function(f){
+    const el=d.querySelector('#'+f.id);
+    el.addEventListener('input',function(){mark(f)});
+    el.addEventListener('change',function(){mark(f)});
+    d.querySelector('[data-for="'+f.id+'"]').onclick=function(){saveField(f)};
+  });
+  d.querySelector('#edAll').onclick=async function(){
+    const dirty=ED_FIELDS.filter(function(f){return d.querySelector('[data-for="'+f.id+'"]').dataset.dirty==='1'});
+    if(!dirty.length){toast('مفيش تعديلات جديدة');return}
+    const snap={};dirty.forEach(function(f){snap[f.k]=c[f.k];const el=d.querySelector('#'+f.id);const v=el.value.trim();if(v===''){delete c[f.k]}else{c[f.k]=v}});
+    const btn=d.querySelector('#edAll');btn.disabled=true;btn.textContent='بيتحفظ…';
+    const r=await saveNow(c);
+    btn.disabled=false;btn.textContent='حفظ الكل';
+    if(!r.ok){
+      Object.keys(snap).forEach(function(k){if(snap[k]===undefined)delete c[k];else c[k]=snap[k]});
+      d.querySelector('#edErr').textContent='ماحفظتش على السيرفر: '+r.err;return;
+    }
+    dirty.forEach(function(f){
+      const b=d.querySelector('[data-for="'+f.id+'"]');
+      b.dataset.dirty='0';b.textContent='اتحفظ ✔';b.style.color='var(--ok)';b.style.borderColor='#1f6d4d';
+      d.querySelector('#dot_'+f.id).style.visibility='hidden';DIRTY.delete(f.id);
+    });
+    d.querySelector('#edErr').textContent='';st();toast('اتحفظ الكل ✔');
   };
+  d.querySelector('#edNo').onclick=function(){
+    if(DIRTY.size&&!confirm('فيه خانات مش متحفظة. تقفل من غير حفظ؟'))return;
+    ED_FIELDS.forEach(function(f){DIRTY.delete(f.id)});
+    d.remove();render();
+  };
+  st();
 }
 
 /* ============================================================
@@ -1327,7 +1405,7 @@ function addCustModal(){
   <div class="row" style="margin-top:10px;gap:10px"><button class="btn" id="ncSave" style="flex:2;font-size:20px;padding:16px">حفظ العميل</button><button class="btn2" id="ncCancel" style="flex:1">إلغاء</button></div>`);
   const g=id=>d.querySelector('#'+id).value.trim();
   d.querySelector('#ncCancel').onclick=()=>d.remove();
-  d.querySelector('#ncSave').onclick=()=>{
+  d.querySelector('#ncSave').onclick=async()=>{
     const e=d.querySelector('#ncErr'),name=g('ncName'),phone=g('ncPhone'),guar=g('ncGuar'),branch=d.querySelector('#ncBranch').value,kind=d.querySelector('#ncKind').value,model=g('ncModel'),year=toNum(g('ncYear')),price=toNum(g('ncPrice')),down=toNum(g('ncDown')),months=toNum(g('ncMonths')),day=toNum(g('ncDay')),first=g('ncFirst');
     if(name.length<3){e.textContent='اكتب اسم العميل';return}
     if(phone.replace(/\D/g,'').length<8){e.textContent='اكتب رقم موبايل صحيح';return}
@@ -1342,7 +1420,10 @@ function addCustModal(){
     const c={id:'c'+(maxId+1),name,phone,guarantor:guar,branch,vehicle:{kind,model,year,cost:null},price,down,months,monthly:(price-down)/months,dueDay:day,firstDue:first,downDate:todayISO(),payments:[],blocked:false,note:''};
     const vin=g('ncVin'),eng=g('ncEng');if(vin)c.vin=vin;if(eng)c.engine=eng;
     if(down>0)c.payments.push({id:nid(),amount:down,date:c.downDate,note:'مقدم'});
-    S.customers.push(c);save();d.remove();toast('اتضاف العميل ✔');location.hash='#/customer/'+c.id;
+    S.customers.push(c);
+    const rr=await saveNow(c);
+    if(!rr.ok){S.customers=S.customers.filter(function(x){return x.id!==c.id});e.textContent='ماحفظتش على السيرفر: '+rr.err;return}
+    d.remove();toast('اتضاف العميل ✔');location.hash='#/customer/'+c.id;
   };
 }
 
