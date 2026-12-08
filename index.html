@@ -525,11 +525,12 @@ function needsDown(c){
 }
 function paperIssues(c){
   const i=info(c),out=[];
-  const price=Number(c.price||0),down=Number(c.down||0),monthly=Number(c.monthly||0),months=Number(c.months||0);
+  const price=saleTotal(c),down=Number(c.down||0),monthly=effMonthly(c),months=Number(c.months||0);
+  const plan=schedule(c).reduce(function(s,it){return s+Number(it.amount||0)},0);
   const pays=(c.payments||[]);
   const downPaid=pays.filter(function(p){return String(p.note||'')==='مقدم'}).reduce(function(s,p){return s+Number(p.amount||0)},0);
   if(down>0&&Math.abs(downPaid-down)>0.5)out.push('المقدم في الملف '+fmt(down)+' ج.م، والمسجل في الدفعات '+fmt(downPaid)+' ج.م');
-  if(price>0&&months>0&&Math.abs((down+monthly*months)-price)>1)out.push('السعر '+fmt(price)+' ج.م، لكن المقدم + الأقساط = '+fmt(down+monthly*months)+' ج.م');
+  if(price>0&&months>0&&Math.abs(plan-price)>1)out.push('السعر '+fmt(price)+' ج.م، لكن المقدم + الأقساط = '+fmt(plan)+' ج.م');
   if(price>0&&Math.abs((i.paid+i.remaining)-price)>0.5)out.push('المدفوع + المتبقي = '+fmt(i.paid+i.remaining)+' ج.م، والسعر '+fmt(price)+' ج.م');
   return out;
 }
@@ -769,11 +770,41 @@ function makeNotesModal(c){
     }catch(e){d.querySelector('#ntErr').textContent=e.message;btn.disabled=false;btn.textContent='إنشاء'}
   }
 }
+/* ---------- الفايدة ---------- */
+function rateInfo(c){
+  const rate=Number(c.rate||0)||0;
+  const mode=(c.rateMode==='yearly')?'yearly':'once';
+  const base=Number(c.price||0)||0;
+  const months=Number(c.months||0)||0;
+  const years=months/12;
+  let interest=0;
+  if(rate>0&&base>0)interest=(mode==='yearly')?(base*rate/100*years):(base*rate/100);
+  return {rate:rate,mode:mode,base:base,months:months,years:years,interest:interest,sale:base+interest};
+}
+function saleTotal(c){return rateInfo(c).sale}
+function effMonthly(c){
+  const r=rateInfo(c),down=Number(c.down||0)||0;
+  if(r.rate>0&&r.months>0){const m=Math.round((r.sale-down)/r.months);return m>0?m:0}
+  return Number(c.monthly||0)||0;
+}
+function rateTxt(c){
+  const r=rateInfo(c);
+  if(!(r.rate>0))return '';
+  return r.mode==='yearly'?(r.rate+'% سنوي × '+(Math.round(r.years*100)/100)+' سنة'):(r.rate+'% مرة واحدة على السعر');
+}
 function schedule(c){
   const y=parse(c.firstDue).getFullYear(),m=parse(c.firstDue).getMonth();
   const items=[{n:0,label:'المقدم',date:c.downDate,amount:c.down}];
   const ov=c.dueOverrides||{};
-  for(let k=1;k<=c.months;k++)items.push({n:k,label:'القسط '+k,date:(ov[k]||addMonths(y,m,k-1,c.dueDay)),amount:c.monthly});
+  const n=Number(c.months||0)||0;
+  const r=rateInfo(c);
+  let amounts=null;
+  if(r.rate>0&&n>0){
+    const mo=effMonthly(c);
+    const last=Math.round(r.sale-(Number(c.down||0)||0)-mo*(n-1));
+    amounts=[];for(let k=1;k<=n;k++)amounts.push(k<n?mo:last);
+  }
+  for(let k=1;k<=n;k++)items.push({n:k,label:'القسط '+k,date:(ov[k]||addMonths(y,m,k-1,c.dueDay)),amount:(amounts?amounts[k-1]:c.monthly)});
   let pool=c.payments.reduce((s,p)=>s+p.amount,0);
   const t=todayISO();let nextFound=false;
   items.forEach(it=>{it.paid=Math.min(it.amount,pool);pool-=it.paid;it.rem=it.amount-it.paid;
@@ -784,7 +815,7 @@ function schedule(c){
 }
 function info(c){
   const items=schedule(c),t=todayISO();
-  const paid=c.payments.reduce((s,p)=>s+p.amount,0),total=c.price,remaining=total-paid;
+  const paid=c.payments.reduce((s,p)=>s+p.amount,0),total=saleTotal(c),remaining=total-paid;
   const lateItems=items.filter(i=>i.date<t&&i.rem>0);
   const overdue=lateItems.reduce((s,i)=>s+i.rem,0);
   const nextItem=items.find(i=>i.rem>0);
@@ -966,6 +997,8 @@ async function uploadIdPhotos(c,files,kind){
   toast(r.failed?(r.done+' اترفعوا و'+r.failed+' فشلوا'):('اترفع '+r.done+' صورة'));
 }
 const ED_FIELDS=[
+  {k:'rate',id:'edRate',label:'نسبة الفايدة %',num:1},
+  {k:'rateMode',id:'edRateMode',label:'طريقة الفايدة',sel:[['once','مرة واحدة على السعر'],['yearly','سنوية × عدد السنين']]},
   {k:'fileNo',id:'edFileNo',label:'رقم الملف'},
   {k:'pageNo',id:'edPageNo',label:'رقم الصفحة'},
   {k:'vin',id:'edVin',label:'رقم الشاسيه (VIN)',ltr:1},
@@ -1026,6 +1059,7 @@ function custEditModal(c){
     const val=el.value.trim();
     if(f.tel&&val&&val.replace(/\D/g,'').length<8){err.textContent='راجع رقم التليفون';err.style.display='block';return}
     if(f.nid&&val&&val.replace(/\D/g,'').length<14){err.textContent='الرقم القومي ١٤ رقم';err.style.display='block';return}
+    if(f.num&&val&&!(Number(val)>=0)){err.textContent='اكتب رقم صحيح';err.style.display='block';return}
     const before=c[f.k];
     if(val===''){delete c[f.k]}else{c[f.k]=val}
     btn.disabled=true;btn.textContent='بيتحفظ…';err.style.display='none';
@@ -1129,10 +1163,11 @@ function docVals(c){
     delivery:fmtSlash(c.deliveryDate),down:(c.down?fmt(c.down):''),
     paid:fmt(i.paid||0),paidDate:pays.length?fmtD(pays[pays.length-1].date):'',
     remaining:fmt(i.remaining||0),remainingDue:lastItem?fmtSlash(lastItem.date):'',
-    monthly:(c.monthly?fmt(c.monthly):''),months:(c.months?String(c.months):''),
+    monthly:(effMonthly(c)?fmt(effMonthly(c)):''),months:(c.months?String(c.months):''),
     firstDue:fmtSlash(c.firstDue),ownership:c.ownershipKept||'',namedTo:c.carNamedTo||'',
     papers:fmtSlash(c.papersDate),note:c.note||'',
-    price:fmt(c.price||0),priceWords:tafqeet(c.price||0),branch:c.branch||'',
+    price:fmt(saleTotal(c)),priceWords:tafqeet(saleTotal(c)),branch:c.branch||'',
+    basePrice:fmt(rateInfo(c).base),interest:fmt(rateInfo(c).interest),rate:rateTxt(c),
     fileNo:(c.fileNo==null?'':String(c.fileNo).trim()),pageNo:(c.pageNo==null?'':String(c.pageNo).trim()),
     company:DOC_COMPANY,manager:DOC_MANAGER,alt:DOC_ALT
   };
@@ -1286,6 +1321,7 @@ function printPapers(c,which){
 
 function vCustomer(id){
   const c=S.customers.find(x=>x.id===id);if(!c)return '<div class="empty">العميل غير موجود</div>';
+  const ri=rateInfo(c);
   const i=info(c),[lb,cl]=stBadge[i.status];
   const pct=Math.round(i.paid/i.total*100);
   const rows=i.items.map(it=>{let k=it.state,lab=sLabel[k];let tag=`<span class="st ${lab[1]}">${lab[0]}${k==='part'||(k==='late'&&it.paid>0)?' ('+fmt(it.paid)+')':''}</span>`;
@@ -1305,8 +1341,16 @@ function vCustomer(id){
    <textarea id="custNote" class="in sm" rows="3" maxlength="500" style="width:100%;text-align:right;font-weight:600;line-height:1.7" placeholder="مثال: مش بيرد من شهرين، وعد مرتين ومجاش، متفقين نكلم أبوه الأول…">${esc(c.note||'')}</textarea>
    <div class="row" style="margin-top:10px;gap:8px"><button class="btn" id="saveNote" style="flex:1">حفظ الملاحظة</button><button class="btn2" id="delCust" style="color:var(--bad);border-color:var(--bad)">حذف العميل</button></div></div>
   <div class="card"><div class="lbl">العربية</div><div class="nm">${esc(c.vehicle.model)} ${c.vehicle.year}</div>
-   <div class="kv"><div><span>السعر الكلي</span><b>${fmt(c.price)}</b></div><div><span>المقدم</span><b>${fmt(c.down)}</b></div><div><span>القسط الشهري</span><b>${fmt(c.monthly)}</b></div><div><span>المدة</span><b>${c.months} شهر</b></div></div>
+   <div class="kv"><div><span>سعر العربية</span><b>${fmt(ri.base)}</b></div><div><span>الفايدة</span><b class="pos">${ri.interest>0?('+'+fmt(ri.interest)):'—'}</b></div><div><span>سعر البيع بالتقسيط</span><b>${fmt(ri.sale)}</b></div><div><span>المقدم</span><b>${fmt(c.down)}</b></div><div><span>القسط الشهري</span><b>${fmt(effMonthly(c))}</b></div><div><span>المدة</span><b>${c.months} شهر</b></div></div>
    <div class="row" style="margin-top:10px;gap:8px;align-items:center"><span class="sub">يوم التحصيل: <b>${c.dueDay||5}</b> من كل شهر</span><button class="btn2" id="dueDayBtn">تغيير اليوم</button>${(c.dueOverrides&&Object.keys(c.dueOverrides).length)?'<button class="btn2" id="dueReset">رجّع التواريخ</button>':''}</div></div>
+  <div class="card"><div class="row"><b>الفايدة</b><span class="sub">${ri.rate>0?esc(rateTxt(c)):'مفيش فايدة'}</span></div>
+   <div class="sub" style="margin-top:6px">اكتب النسبة واختار طريقة الحساب، والتطبيق يحسب سعر البيع والقسط والمتبقي، ويتحدثوا في الأوراق والكمبيالة.</div>
+   <div class="row" style="gap:8px;align-items:flex-end;margin-top:10px">
+    <label class="f" style="flex:0 0 108px">النسبة %<input class="in sm" id="rateIn" inputmode="decimal" value="${c.rate==null?'':esc(String(c.rate))}" placeholder="0"></label>
+    <label class="f" style="flex:1">طريقة الحساب<select class="in sm" id="rateMode"><option value="once"${ri.mode==='once'?' selected':''}>مرة واحدة على السعر</option><option value="yearly"${ri.mode==='yearly'?' selected':''}>سنوية × عدد السنين</option></select></label>
+    <button class="btn2" id="rateSave" style="min-width:86px;padding:10px">حفظ</button>
+   </div>
+   <div class="sub" id="ratePrev" style="margin-top:8px;color:var(--silver)"></div></div>
   <div class="card silver"><div class="kv" style="margin:0"><div><span>المدفوع</span><b class="pos">${fmt(i.paid)}</b></div><div><span>المتبقي</span><b>${fmt(i.remaining)}</b></div></div>
    <div class="bar"><i style="width:${pct}%"></i></div><div class="sub" style="margin-top:6px">سدد ${pct}% من السعر</div>
    ${i.overdue>0?`<div class="num" style="font-size:24px;color:var(--bad);margin-top:8px">متأخر ${fmt(i.overdue)} ج.م · ${i.daysLate} يوم</div><a class="btn2 wa-rem" target="_blank" rel="noopener" href="${waRemind(c,i)}" style="display:block;text-align:center;margin-top:10px;text-decoration:none;color:inherit">ذكّره على واتساب</a><div class="sub" style="margin-top:4px">الرقم تجريبي، الرسالة بتتفتح جاهزة قبل ما تتبعت.</div>`:''}</div>
@@ -1328,7 +1372,7 @@ function vAcc(){
   const exps=S.expenses.filter(e=>e.date.startsWith(ms)).sort((a,b)=>b.date.localeCompare(a.date));
   const exp=exps.reduce((s,e)=>s+e.amount,0),net=inc-exp;
   const veh=S.customers.map(c=>c);
-  const totProfit=veh.filter(c=>c.vehicle.cost!=null).reduce((s,c)=>s+c.price-c.vehicle.cost,0);
+  const totProfit=veh.filter(c=>c.vehicle.cost!=null).reduce((s,c)=>s+saleTotal(c)-c.vehicle.cost,0);
   return `<div class="mnav"><button id="pm">›</button><b>${MONTHS[mm.m]} ${mm.y}</b><button id="nm">‹</button></div>
   <div class="card ok big"><span class="lbl">الداخل (أقساط ومقدمات اتحصلت)</span><span class="num">${fmt(inc)}<span class="cur">ج.م</span></span></div>
   <div class="card bad big"><span class="lbl">المصروفات</span><span class="num">${fmt(exp)}<span class="cur">ج.م</span></span></div>
@@ -1339,9 +1383,9 @@ function vAcc(){
   <div class="card">${pays.length?pays.map(x=>`<div class="pv row"><div><b>${esc(x.n)}</b><div class="sub">${fmtD(x.p.date)}${x.p.note?' · '+esc(x.p.note):''}</div></div><b>${fmt(x.p.amount)}</b></div>`).join(''):'<div class="empty">مفيش دفعات في الشهر ده</div>'}</div>
   <h2>ربح كل عربية</h2>
   <div class="sub" style="margin:-4px 2px 10px">الربح = سعر البيع بالتقسيط − سعر الشراء اللي بتدخله. لو السعر مش مدخل بيظهر مكانه خانة.</div>
-  <div class="card">${veh.map(c=>{const co=c.vehicle.cost;const pr=co!=null?c.price-co:null;
+  <div class="card">${veh.map(c=>{const co=c.vehicle.cost;const pr=co!=null?saleTotal(c)-co:null;
     return `<div class="pv"><div class="row"><b>${esc(c.vehicle.model)} ${c.vehicle.year}</b><span class="sub">${esc(cname(c))}</span></div>
-    <div class="row" style="margin-top:6px"><span class="sub">سعر البيع ${fmt(c.price)}</span>${pr!=null?`<b class="${pr>=0?'pos':'neg'}" style="font-size:20px">${pr<0?'<span dir="ltr">-'+fmt(Math.abs(pr))+'</span>':fmt(pr)} <small class="sub">(${Math.round(pr/c.price*100)}%)</small></b>`:'<span class="sub">مش محسوب</span>'}</div>
+    <div class="row" style="margin-top:6px"><span class="sub">سعر البيع ${fmt(saleTotal(c))}</span>${pr!=null?`<b class="${pr>=0?'pos':'neg'}" style="font-size:20px">${pr<0?'<span dir="ltr">-'+fmt(Math.abs(pr))+'</span>':fmt(pr)} <small class="sub">(${Math.round(pr/saleTotal(c)*100)}%)</small></b>`:'<span class="sub">مش محسوب</span>'}</div>
     <div class="row" style="margin-top:6px"><span class="sub">سعر الشراء</span><span><input class="in" inputmode="numeric" data-cost="${c.id}" placeholder="اكتب سعر الشراء" value="${co!=null?co:''}"> </span></div></div>`}).join('')}
    <div class="row" style="padding-top:12px"><span class="lbl">إجمالي الربح (للعربيات المدخل سعرها)</span><b class="pos" style="font-size:22px">${fmt(totProfit)}</b></div></div>`;
 }
@@ -1405,13 +1449,14 @@ function addCustModal(){
   <div class="row" style="gap:8px;align-items:flex-end"><label class="f" style="flex:1">رقم الشاسيه (اختياري)<input class="in sm" id="ncVin" dir="ltr"></label><label class="f" style="flex:1">رقم الماتور (اختياري)<input class="in sm" id="ncEng" dir="ltr"></label></div>
   <div class="row" style="gap:8px;align-items:flex-end"><label class="f" style="flex:1">السعر الكلي<input class="in sm" id="ncPrice" inputmode="decimal"></label><label class="f" style="flex:1">المقدم<input class="in sm" id="ncDown" inputmode="decimal" placeholder="0"></label></div>
   <div class="row" style="gap:8px;align-items:flex-end"><label class="f" style="flex:1">عدد الشهور<input class="in sm" id="ncMonths" inputmode="numeric" placeholder="24"></label><label class="f" style="flex:0 0 110px">يوم القسط<input class="in sm" id="ncDay" inputmode="numeric" placeholder="5"></label></div>
+  <div class="row" style="gap:8px;align-items:flex-end"><label class="f" style="flex:1">نسبة الفايدة % (اختياري)<input class="in sm" id="ncRate" inputmode="decimal" placeholder="0"></label><label class="f" style="flex:1">طريقة الفايدة<select class="in sm" id="ncRateMode"><option value="once">مرة واحدة على السعر</option><option value="yearly">سنوية × عدد السنين</option></select></label></div>
   <label class="f">تاريخ أول قسط</label><input class="in sm" id="ncFirst" type="date" value="${addMonths(now.getFullYear(),now.getMonth(),1,5)}">
   <div class="err" id="ncErr"></div>
   <div class="row" style="margin-top:10px;gap:10px"><button class="btn" id="ncSave" style="flex:2;font-size:20px;padding:16px">حفظ العميل</button><button class="btn2" id="ncCancel" style="flex:1">إلغاء</button></div>`);
   const g=id=>d.querySelector('#'+id).value.trim();
   d.querySelector('#ncCancel').onclick=()=>d.remove();
   d.querySelector('#ncSave').onclick=async()=>{
-    const e=d.querySelector('#ncErr'),name=g('ncName'),phone=g('ncPhone'),guar=g('ncGuar'),branch=d.querySelector('#ncBranch').value,kind=d.querySelector('#ncKind').value,model=g('ncModel'),year=toNum(g('ncYear')),price=toNum(g('ncPrice')),down=toNum(g('ncDown')),months=toNum(g('ncMonths')),day=toNum(g('ncDay')),first=g('ncFirst');
+    const e=d.querySelector('#ncErr'),name=g('ncName'),phone=g('ncPhone'),guar=g('ncGuar'),branch=d.querySelector('#ncBranch').value,kind=d.querySelector('#ncKind').value,model=g('ncModel'),year=toNum(g('ncYear')),price=toNum(g('ncPrice')),down=toNum(g('ncDown')),months=toNum(g('ncMonths')),day=toNum(g('ncDay')),first=g('ncFirst'),rate=toNum(g('ncRate')),rateMode=d.querySelector('#ncRateMode').value;
     if(name.length<3){e.textContent='اكتب اسم العميل';return}
     if(phone.replace(/\D/g,'').length<8){e.textContent='اكتب رقم موبايل صحيح';return}
     if(!model){e.textContent='اكتب موديل العربية';return}
@@ -1422,7 +1467,10 @@ function addCustModal(){
     if(!(day>=1&&day<=28)){e.textContent='يوم القسط من 1 لـ 28';return}
     if(!first){e.textContent='اختار تاريخ أول قسط';return}
     const maxId=Math.max(0,...S.customers.map(c=>Number(String(c.id).replace(/\D/g,''))||0));
-    const c={id:'c'+(maxId+1),name,phone,guarantor:guar,branch,vehicle:{kind,model,year,cost:null},price,down,months,monthly:(price-down)/months,dueDay:day,firstDue:first,downDate:todayISO(),payments:[],blocked:false,note:''};
+    if(!(rate>=0&&rate<500)){e.textContent='راجع نسبة الفايدة';return}
+    const tmp={price:price,down:down,months:months,rate:rate,rateMode:rateMode};
+    const monthly=rate>0?Math.max(0,Math.round((saleTotal(tmp)-down)/months)):((price-down)/months);
+    const c={id:'c'+(maxId+1),name,phone,guarantor:guar,branch,vehicle:{kind,model,year,cost:null},price,down,months,monthly:monthly,dueDay:day,firstDue:first,downDate:todayISO(),payments:[],blocked:false,note:'',rate:rate>0?String(rate):'',rateMode:rateMode};
     const vin=g('ncVin'),eng=g('ncEng');if(vin)c.vin=vin;if(eng)c.engine=eng;
     if(down>0)c.payments.push({id:nid(),amount:down,date:c.downDate,note:'مقدم'});
     S.customers.push(c);
@@ -1711,6 +1759,30 @@ function bind(h){
     const pbtn=$('#papersBtn');if(pbtn)pbtn.onclick=()=>papersModal(c);
     $$('[data-np]').forEach(b=>b.onclick=()=>{const n=(c.notes||[]).find(x=>x.id===b.dataset.np);if(n)printNotesModal(c,[n])});
     const ddb=$('#dueDayBtn');if(ddb)ddb.onclick=()=>dueDayModal(c);
+    const ri2=$('#rateIn'),rm2=$('#rateMode'),rp2=$('#ratePrev'),rs2=$('#rateSave');
+    if(rp2){
+      const prev=function(){
+        const v=String(ri2.value||'').trim(),mo=rm2.value;
+        const t={price:c.price,down:c.down,months:c.months,rate:v===''?0:v,rateMode:mo};
+        const rr=rateInfo(t);
+        if(!(rr.rate>0)){rp2.textContent='من غير فايدة: سعر البيع '+fmt(rr.base)+' ج.م · القسط '+fmt(Number(c.monthly||0))+' ج.م';return}
+        rp2.innerHTML='سعر البيع بالتقسيط <b>'+fmt(rr.sale)+' ج.م</b> (فايدة '+fmt(rr.interest)+') · القسط <b>'+fmt(effMonthly(t))+' ج.م</b> · '+esc(rateTxt(t));
+      };
+      ri2.oninput=prev;rm2.onchange=prev;prev();
+    }
+    if(rs2)rs2.onclick=async function(){
+      if(!can('customers','edit'))return deny();
+      const v=String(ri2.value||'').trim(),mo=rm2.value;
+      if(v!==''&&!(Number(v)>=0)){toast('اكتب نسبة صحيحة');return}
+      const before={rate:c.rate,rateMode:c.rateMode};
+      if(v===''||Number(v)===0){delete c.rate}else{c.rate=v}
+      c.rateMode=mo;
+      rs2.disabled=true;rs2.textContent='بيتحفظ…';
+      const r=await saveNow(c);
+      rs2.disabled=false;rs2.textContent='حفظ';
+      if(!r.ok){c.rate=before.rate;c.rateMode=before.rateMode;toast('ماحفظتش: '+r.err);return}
+      toast('الفايدة اتحفظت ✔');render();
+    };
     const ec=$('#editCust');if(ec)ec.onclick=()=>custEditModal(c);
     const mb=$('#missBtn');if(mb)mb.onclick=()=>missingModal(c);
     [['#upIdC','#upIdFC','cid'],['#upIdG','#upIdFG','gid']].forEach(function(pr){
