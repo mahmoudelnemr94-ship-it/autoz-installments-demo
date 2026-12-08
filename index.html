@@ -455,13 +455,79 @@ function paperIssues(c){
   if(price>0&&Math.abs((i.paid+i.remaining)-price)>0.5)out.push('المدفوع + المتبقي = '+fmt(i.paid+i.remaining)+' ج.م، والسعر '+fmt(price)+' ج.م');
   return out;
 }
+const PRINT_DEF={size:'A4',orient:'portrait',margin:0,fit:true,scale:100,bw:false};
+function printOpts(){try{return Object.assign({},PRINT_DEF,JSON.parse(localStorage.getItem('paperPrintOpts')||'{}'))}catch(e){return Object.assign({},PRINT_DEF)}}
+function savePrintOpts(o){try{localStorage.setItem('paperPrintOpts',JSON.stringify(o))}catch(e){}}
+function paperCss(o){
+  const size=(o.size==='A5'?'A5':'A4')+' '+(o.orient==='landscape'?'landscape':'portrait');
+  return '@page{size:'+size+';margin:'+(Number(o.margin||0))+'mm}';
+}
+function pageBoxPx(o){
+  const k=(o.size==='A5'?'A5':'A4')+'-'+(o.orient==='landscape'?'landscape':'portrait');
+  const mm={'A4-portrait':[210,297],'A4-landscape':[297,210],'A5-portrait':[148,210],'A5-landscape':[210,148]}[k]||[210,297];
+  return {w:mm[0]*3.7795275591,h:mm[1]*3.7795275591};
+}
+function fitZoom(o,dd){
+  const box=pageBoxPx(o),m=Number(o.margin||0)*3.7795275591;
+  if(!o.fit)return Math.max(.4,Math.min(1.6,(Number(o.scale)||100)/100));
+  let els=[];try{els=[].slice.call(dd.querySelectorAll('.doc'))}catch(e){}
+  if(!els.length&&dd&&dd.body)els=[dd.body];
+  let maxH=0,maxW=0;
+  els.forEach(function(d){maxH=Math.max(maxH,d.scrollHeight||0);maxW=Math.max(maxW,d.scrollWidth||0)});
+  if(!maxH||!maxW)return 1;
+  const z=Math.min((box.w-2*m-2)/maxW,(box.h-2*m-2)/maxH);
+  return Math.max(.4,Math.min(1.4,z));
+}
+function printOptsBar(o,onChange){
+  const wrap=document.createElement('div');
+  wrap.style.cssText='display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:6px 10px;background:#141414;color:#ddd;font-size:12px;border-top:1px solid #2a2a2a';
+  function sel(id,label,pairs,val){
+    return '<label style="display:flex;gap:4px;align-items:center">'+label+'<select id="'+id+'" style="background:#222;color:#eee;border:1px solid #3a3a3a;border-radius:6px;padding:3px 6px">'+
+      pairs.map(function(pr){return '<option value="'+pr[0]+'"'+(String(val)===String(pr[0])?' selected':'')+'>'+pr[1]+'</option>'}).join('')+'</select></label>';
+  }
+  wrap.innerHTML=
+    '<b style="color:#9aa7bd">إعدادات الطباعة</b>'+
+    sel('poSize','مقاس:',[['A4','A4'],['A5','A5']],o.size)+
+    sel('poOrient','الاتجاه:',[['portrait','رأسي'],['landscape','أفقي']],o.orient)+
+    sel('poMargin','الهامش:',[[0,'0 مم'],[5,'5 مم'],[10,'10 مم']],o.margin)+
+    '<label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="poFit"'+(o.fit?' checked':'')+'> في صفحة واحدة</label>'+
+    '<label style="display:flex;gap:4px;align-items:center">نسبة %<input id="poScale" type="number" min="40" max="160" step="5" value="'+(o.scale||100)+'"'+(o.fit?' disabled':'')+' style="width:64px;background:#222;color:#eee;border:1px solid #3a3a3a;border-radius:6px;padding:3px 6px"></label>'+
+    '<label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="poBw"'+(o.bw?' checked':'')+'> أبيض وأسود</label>'+
+    '<span id="poNote" style="color:#9aa7bd"></span>';
+  function cur(){
+    o.size=wrap.querySelector('#poSize').value;
+    o.orient=wrap.querySelector('#poOrient').value;
+    o.margin=Number(wrap.querySelector('#poMargin').value);
+    o.fit=wrap.querySelector('#poFit').checked;
+    o.scale=Number(wrap.querySelector('#poScale').value)||100;
+    o.bw=wrap.querySelector('#poBw').checked;
+    wrap.querySelector('#poScale').disabled=o.fit;
+    savePrintOpts(o);
+    onChange(o);
+  }
+  ['#poSize','#poOrient','#poMargin','#poFit','#poScale','#poBw'].forEach(function(id){
+    const el=wrap.querySelector(id);
+    el.addEventListener('change',cur);
+    if(id==='#poScale')el.addEventListener('input',cur);
+  });
+  return wrap;
+}
 function printHtml(html){
   const old=document.getElementById('printFrame');if(old)old.remove();
   const f=document.createElement('iframe');f.id='printFrame';
   f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';
   document.body.appendChild(f);
+  const po=printOpts();
+  html=html.replace('</head>','<style>'+paperCss(po)+'</style></head>');
   const d=f.contentWindow.document;d.open();d.write(html);d.close();
-  setTimeout(function(){try{f.contentWindow.focus();f.contentWindow.print()}catch(e){toast('المتصفح منع الطباعة. جرّب من Chrome.')}},550);
+  setTimeout(function(){
+    try{
+      const dd=f.contentWindow.document;
+      dd.documentElement.style.zoom=fitZoom(po,dd).toFixed(4);
+      if(po.bw)dd.documentElement.style.filter='grayscale(1)';
+      f.contentWindow.focus();f.contentWindow.print();
+    }catch(e){toast('المتصفح منع الطباعة. جرّب من Chrome.')}
+  },700);
 }
 function openDocPreview(o){
   const old=document.getElementById('pvOv');if(old)old.remove();
@@ -477,17 +543,31 @@ function openDocPreview(o){
   hint.style.cssText='padding:6px 10px;background:#232323;color:#aaa;font-size:12px;line-height:1.6';
   hint.textContent='دوس على أي خانة في الورقة وعدّلها — اللي بتشوفه هو اللي بيتطبع. التعديل ده للطباعة بس ومش بيغيّر بيانات العميل.';
   const baseHint=hint.textContent;
+  const po=printOpts();
+  const optRow=printOptsBar(po,function(){applyPo()});
   const wrap=document.createElement('div');
   wrap.style.cssText='flex:1;overflow:auto;background:#333';
   const f=document.createElement('iframe');
   f.id='pvFrame';
   f.style.cssText='width:100%;height:100%;border:0;background:#fff;display:block';
   wrap.appendChild(f);
-  ov.appendChild(bar);ov.appendChild(hint);ov.appendChild(wrap);
+  ov.appendChild(bar);ov.appendChild(optRow);ov.appendChild(hint);ov.appendChild(wrap);
   document.body.appendChild(ov);
   const z=Math.min(1,Math.max(.34,(window.innerWidth-30)/800));
   const page='<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><style>html{zoom:'+z+'} '+o.css+'</style></head><body contenteditable="true" spellcheck="false">'+o.body+'</body></html>';
+  function applyPo(){
+    try{
+      const dd=f.contentDocument; if(!dd||!dd.documentElement)return;
+      const fz=fitZoom(po,dd);
+      dd.documentElement.style.zoom=(z*fz).toFixed(4);
+      dd.documentElement.style.filter=po.bw?'grayscale(1)':'';
+      const nt=optRow.querySelector('#poNote');
+      if(nt)nt.textContent='الورقة: '+po.size+' '+(po.orient==='landscape'?'أفقي':'رأسي')+' · هامش '+po.margin+' مم · '+(po.fit?'في صفحة واحدة ('+Math.round(fz*100)+'%)':'نسبة '+po.scale+'%')+(po.bw?' · أبيض وأسود':'');
+    }catch(e){}
+  }
+  f.onload=applyPo;
   f.srcdoc=page;
+  setTimeout(applyPo,400);
   const pvP=bar.querySelector('#pvPrint');
   function pvLock(){
     const iss=(typeof o.issues==='function')?o.issues():[];
@@ -981,6 +1061,7 @@ function papersModal(c){
     '<label class="chk"><input type="checkbox" id="pk3" checked><span>عقد بيع سيارة</span></label>'+
     (miss.length?'<div class="sub" style="margin-top:10px;color:var(--warn)">ناقص في بيانات العميل: '+esc(miss.join(' · '))+' — الخانات دي هتطلع فاضية.</div>':'')+
     '<div class="sub" id="pkIss" style="margin-top:8px;font-weight:700"></div>'+
+    '<div class="sub" style="margin-top:6px">مقاس الورق والاتجاه والهامش والنسبة وأبيض/أسود: من جوه «معاينة وتعديل» فوق — وبتتحفظ وتفضل للمرة الجاية.</div>'+
     (needsDown(c)?'<button class="btn2" id="pkDown" style="margin-top:8px;width:100%;border-color:var(--bad);color:var(--bad)">سجّل المقدم '+fmt(Number(c.down||0))+' ج.م كدفعة في سجل العميل</button>':'')+
     '<div class="row" style="gap:8px;margin-top:12px"><button class="btn" id="pkGo" style="flex:2">طباعة</button><button class="btn2" id="pkPrev" style="flex:1.6">معاينة وتعديل</button><button class="btn2" id="pkNo" style="flex:1">إلغاء</button></div>');
   const pkGo=d.querySelector('#pkGo'),pkIss=d.querySelector('#pkIss');
