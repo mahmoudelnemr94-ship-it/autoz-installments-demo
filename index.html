@@ -440,6 +440,76 @@ function noteDocHtml(c,notes,mode){
    الورقة بتتعرض زي ما هتتطبع، أي خانة تتعدل على الشاشة، والطباعة بتطلع بنفس اللي شايفه.
    التعديل بيتحفظ في الذاكرة للطبعة الجاية بس — مش بيلمس بيانات العميل. */
 const PAPER_EDITS={};
+const MISS_DEFS=[
+  {k:'nid',label:'الرقم القومي للعميل',type:'nid'},
+  {k:'idAddress',label:'عنوان البطاقة'},
+  {k:'homeAddress',label:'عنوان السكن'},
+  {k:'town',label:'المدينة / البلد'},
+  {k:'plate',label:'رقم السيارة (اللوحة)'},
+  {k:'vin',label:'رقم الشاسيه'},
+  {k:'engine',label:'رقم الماتور'},
+  {k:'color',label:'اللون'},
+  {k:'supplier',label:'المورد'},
+  {k:'guarantor',label:'اسم الضامن'},
+  {k:'guarNid',label:'الرقم القومي للضامن',type:'nid'},
+  {k:'guarPhone',label:'تليفون الضامن',type:'tel'},
+  {k:'guarAddr',label:'عنوان الضامن'},
+  {k:'saleDate',label:'تاريخ البيع',type:'date'},
+  {k:'deliveryDate',label:'تاريخ استلام السيارة',type:'date'}
+];
+function missingFields(c){
+  return MISS_DEFS.filter(function(f){return !String(c[f.k]==null?'':c[f.k]).trim()});
+}
+async function saveNow(c){
+  if(!TOKEN)return {ok:false,err:'مش مسجل دخول — سجّل الدخول تاني عشان البيانات تتحفظ على السيرفر'};
+  const js=JSON.stringify(c);
+  try{
+    const r=await rpc('inst_save_customer',{p_token:TOKEN,p_id:c.id,p_doc:c});
+    PUSHED.customers[c.id]=js;
+    try{localStorage.setItem(CACHE_KEY,JSON.stringify({customers:S.customers,cheques:S.cheques,expenses:S.expenses}))}catch(e){}
+    setNet(true);
+    return {ok:true,at:(r&&r.updated_at)||null};
+  }catch(e){
+    delete PUSHED.customers[c.id];
+    return {ok:false,err:String((e&&e.message)||e||'الحفظ فشل')};
+  }
+}
+function missingModal(c){
+  if(!can('customers','edit'))return deny();
+  let list=missingFields(c),idx=0;
+  if(!list.length){toast('كل الخانات موجودة ✔');return}
+  const d=modal('<h3>كمّل الناقص</h3><div class="sub" id="msSub"></div><div id="msBody" style="margin-top:8px"></div><div class="err" id="msErr"></div>'+
+    '<div class="row" style="margin-top:10px;gap:8px"><button class="btn" id="msSave" style="flex:2">حفظ وكمّل</button><button class="btn2" id="msSkip" style="flex:1">تخطي</button><button class="btn2" id="msNo" style="flex:1">إغلاق</button></div>');
+  function draw(){
+    list=missingFields(c);
+    if(!list.length){clearInterval(keep);d.remove();toast('خلصت كل الخانات الناقصة ✔');const y=window.scrollY;render();window.scrollTo(0,y);return}
+    if(idx>=list.length)idx=0;
+    const f=list[idx];
+    d.querySelector('#msSub').textContent='الخانة '+(idx+1)+' من '+list.length+' — فاضلة '+list.length+' خانة في الأوراق';
+    d.querySelector('#msBody').innerHTML='<label class="f">'+esc(f.label)+'</label><input class="in sm" id="msIn" '+
+      (f.type==='date'?'type="date" ':'')+(f.type==='nid'?'dir="ltr" inputmode="numeric" ':'')+(f.type==='tel'?'dir="ltr" inputmode="tel" ':'')+
+      'value="'+esc(String(c[f.k]==null?'':c[f.k]))+'">';
+    const el=d.querySelector('#msIn');if(el)el.focus();
+  }
+  d.querySelector('#msSave').onclick=async function(){
+    const el=d.querySelector('#msIn');const val=(el?el.value:'').trim();
+    const f=list[idx];
+    if(!f)return;
+    if(!val){d.querySelector('#msErr').textContent='اكتب '+f.label+' الأول، أو دوس «تخطي»';return}
+    if(f.type==='nid'&&val.replace(/\D/g,'').length<14){d.querySelector('#msErr').textContent='الرقم القومي ١٤ رقم';return}
+    if(f.type==='tel'&&val.replace(/\D/g,'').length<8){d.querySelector('#msErr').textContent='راجع رقم التليفون';return}
+    c[f.k]=val;
+    d.querySelector('#msErr').textContent='بيتحفظ…';
+    const r=await saveNow(c);
+    if(!r.ok){delete c[f.k];d.querySelector('#msErr').textContent='ماحفظتش على السيرفر: '+r.err;return}
+    d.querySelector('#msErr').textContent='';
+    draw();
+  };
+  d.querySelector('#msSkip').onclick=function(){d.querySelector('#msErr').textContent='';idx++;draw()};
+  d.querySelector('#msNo').onclick=function(){clearInterval(keep);d.remove();const y=window.scrollY;render();window.scrollTo(0,y)};
+  const keep=setInterval(function(){if(!document.body.contains(d)){clearInterval(keep)}},2000);
+  draw();
+}
 function needsDown(c){
   const down=Number(c.down||0);
   if(!(down>0))return false;
@@ -890,14 +960,16 @@ function custEditModal(c){
   const g=id=>d.querySelector('#'+id).value.trim();
   const set=(k,val)=>{if(val===''){delete c[k]}else{c[k]=val}};
   d.querySelector('#edNo').onclick=()=>d.remove();
-  d.querySelector('#edSave').onclick=()=>{
+  d.querySelector('#edSave').onclick=async()=>{
     const phone=g('edGPhone');
     if(phone&&phone.replace(/\D/g,'').length<8){d.querySelector('#edErr').textContent='راجع رقم موبايل الضامن';return}
     set('vin',g('edVin'));set('engine',g('edEng'));set('supplier',g('edSup'));set('color',g('edColor'));set('cond',g('edCond'));
     set('saleDate',g('edSale'));set('deliveryDate',g('edDeliv'));set('idAddress',g('edIdAddr'));set('homeAddress',g('edHome'));
     set('guarantor',g('edGName'));set('guarPhone',phone);set('guarAddr',g('edGAddr'));
     set('nid',g('edNid'));set('guarNid',g('edGuarNid'));set('plate',g('edPlate'));set('papersDate',g('edPapers'));set('ownershipKept',g('edOwner'));set('carNamedTo',g('edNamed'));set('town',g('edTown'));
-    save();d.remove();render();toast('البيانات اتحفظت ✔');
+    const r=await saveNow(c);
+    if(!r.ok){d.querySelector('#edErr').textContent='ماحفظتش على السيرفر: '+r.err;return}
+    d.remove();render();toast('البيانات اتحفظت ✔');
   };
 }
 
@@ -1047,22 +1119,7 @@ function papersCard(c){
 function papersModal(c){
   if(!can('customers','view'))return deny();
   const v=docVals(c);
-  const miss=[];
-  if(!v.nid)miss.push('الرقم القومي للعميل');
-  if(!v.addr)miss.push('عنوان البطاقة');
-  if(!v.home)miss.push('عنوان السكن');
-  if(!c.town)miss.push('المدينة');
-  if(!v.plate)miss.push('رقم السيارة');
-  if(!v.vin)miss.push('رقم الشاسيه');
-  if(!v.engine)miss.push('رقم الماتور');
-  if(!v.color)miss.push('اللون');
-  if(!v.supplier)miss.push('المورد');
-  if(!v.guar)miss.push('اسم الضامن');
-  if(!v.guarNid)miss.push('الرقم القومي للضامن');
-  if(!v.guarPhone)miss.push('تليفون الضامن');
-  if(!c.guarAddr)miss.push('عنوان الضامن');
-  if(!c.saleDate)miss.push('تاريخ البيع (العقد هيتطبع بتاريخ النهارده)');
-  if(!c.deliveryDate)miss.push('تاريخ استلام السيارة');
+  const miss=missingFields(c).map(function(f){return f.label+(f.k==='saleDate'?' (العقد هيتطبع بتاريخ النهارده)':'')});
   const d=modal('<h3>طباعة أوراق '+esc(cname(c))+'</h3><div class="sub">كل ورقة على صفحة A4 لوحدها، أبيض وأسود.</div>'+
     '<label class="chk"><input type="checkbox" id="pk1" checked><span>بيعة أقساط</span></label>'+
     '<label class="chk"><input type="checkbox" id="pk2" checked><span>إقرار استلام سيارة</span></label>'+
@@ -1087,10 +1144,12 @@ function papersModal(c){
   lockUI();const lkD=setInterval(lockUI,1000);
   d.querySelector('#pkNo').onclick=function(){clearInterval(lkD);d.remove()};
   const pkD=d.querySelector('#pkDown');
-  if(pkD)pkD.onclick=function(){
+  if(pkD)pkD.onclick=async function(){
     c.payments=c.payments||[];
     c.payments.push({id:nid(),amount:Number(c.down||0),date:c.downDate||todayISO(),note:'مقدم'});
-    save();d.remove();render();toast('اتسجل المقدم كدفعة ✔ — افتح الطباعة تاني');
+    const r=await saveNow(c);
+    if(!r.ok){c.payments=c.payments.filter(function(x){return !(x.note==='مقدم'&&x.amount===Number(c.down||0)&&x.id)});toast('ماحفظتش: '+r.err);return}
+    clearInterval(lkD);d.remove();render();toast('اتسجل المقدم كدفعة ✔ — افتح الطباعة تاني');
   };
   d.querySelector('#pkPrev').onclick=function(){
     const w={biaa:d.querySelector('#pk1').checked,iqrar:d.querySelector('#pk2').checked,aqd:d.querySelector('#pk3').checked};
@@ -1134,6 +1193,10 @@ function vCustomer(id){
   const pays=c.payments.slice().sort((a,b)=>b.date.localeCompare(a.date));
   return `<div class="card"><div class="row"><div><div class="nm" style="font-size:22px">${esc(cname(c))}</div><div class="veh">${esc(c.branch)}</div></div><span class="badge ${cl}">${lb}</span></div>
    <div class="kv"><div><span>الموبايل</span><b dir="ltr" style="text-align:right"><a href="tel:${esc(c.phone)}" style="color:var(--silver);text-decoration:none">${esc(c.phone)}</a></b></div><div><span>الضامن</span><b style="font-size:16px">${esc(dOr(c.guarantor))}</b>${c.guarPhone?`<div class="sub" dir="ltr" style="text-align:right">${esc(c.guarPhone)}</div>`:''}</div></div></div>
+  ${(()=>{const mf=missingFields(c);if(!mf.length)return '';
+    return '<div class="card" style="border-color:var(--warn)"><div class="row"><b style="color:var(--warn)">ناقص في بيانات الأوراق: '+mf.length+' خانة</b>'+
+      (can('customers','edit')?'<button class="btn2" id="missBtn" style="border-color:var(--warn);color:var(--warn)">كمّل الناقص</button>':'')+
+      '</div><div class="sub" style="margin-top:6px">'+esc(mf.slice(0,6).map(function(f){return f.label}).join(' · '))+(mf.length>6?' · +'+(mf.length-6)+' كمان':'')+' — الخانات دي بتطبع فاضية في الأوراق والكمبيالة.</div></div>'})()}
   <div class="card"${c.blocked?' style="border-color:var(--bad)"':''}><div class="row"><b>التعامل مع العميل</b><button class="btn2" id="blockBtn" style="${c.blocked?'color:var(--bad);border-color:var(--bad)':''}">${c.blocked?'إلغاء الحظر':'حظر التعامل'}</button></div>
    <div class="sub" style="margin-top:6px">${c.blocked?'محظور. الملاحظة بتظهر تحت اسمه في قائمة العملاء والتذكيرات.':'حظر العميل بيمنع نسيان مشكلته، مش بيمسح أقساطه.'}</div>
    <label class="f" style="margin-top:10px">ملاحظة عن العميل</label>
@@ -1544,6 +1607,7 @@ function bind(h){
     $$('[data-np]').forEach(b=>b.onclick=()=>{const n=(c.notes||[]).find(x=>x.id===b.dataset.np);if(n)printNotesModal(c,[n])});
     const ddb=$('#dueDayBtn');if(ddb)ddb.onclick=()=>dueDayModal(c);
     const ec=$('#editCust');if(ec)ec.onclick=()=>custEditModal(c);
+    const mb=$('#missBtn');if(mb)mb.onclick=()=>missingModal(c);
     [['#upIdC','#upIdFC','cid'],['#upIdG','#upIdFG','gid']].forEach(function(pr){
       const bt=$(pr[0]),fi=$(pr[1]);
       if(bt)bt.onclick=function(){if(fi)fi.click()};
