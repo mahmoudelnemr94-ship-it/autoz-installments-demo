@@ -86,6 +86,11 @@ nav a.on{color:#fff;background:var(--card2)}
 .sheet{max-height:92dvh;overflow-y:auto}nav a{font-size:12px}.row>*{min-width:0}
 .auth nav{display:none!important}.auth .demo{display:none}
 .me{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:7px 12px;font-weight:700;font-size:13px;cursor:pointer;margin-inline-start:auto;max-width:48%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:none}
+.permgrid{margin:6px 0 2px;border-top:1px solid var(--line)}
+.permrow{display:grid;grid-template-columns:1.15fr repeat(4,auto);gap:4px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
+.permrow .pn{font-size:12px;font-weight:700}
+.ptick{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:9px;opacity:.85}
+.ptick input{width:18px;height:18px;margin:0}
 .offbar.stale{background:#3a331d;color:#ffe1a8}
 .offbar{position:fixed;top:0;inset-inline:0;z-index:40;background:#3a1d1d;color:#ffb3b3;font-size:13px;text-align:center;padding:6px;font-weight:700}
 .rgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;margin-top:10px}
@@ -177,6 +182,15 @@ let TOKEN=null,ME=null,USERS=[],BRANCHES=[],RECEIPTS=[],LASTSYNC=null,OFFLINE=fa
 const PUSHED={customers:{},cheques:{},expenses:{}};
 let ALLC=null,flushing=false,needFlush=false,retryTimer=null,pollTimer=null;
 let NETMSG=null,NODATA=false,SAFE=false;
+const PERM_AREAS=[['customers','العملاء'],['payments','الدفعات'],['cheques','الشيكات'],['expenses','المصروفات'],['receipts','صور الإيصالات']];
+const PERM_ACTS=[['view','عرض'],['add','إضافة'],['edit','تعديل'],['del','حذف']];
+const DEFAULT_PERMS={customers:{view:true,add:true,edit:false,del:false},payments:{view:true,add:true,edit:false,del:false},cheques:{view:true,add:false,edit:false,del:false},expenses:{view:true,add:false,edit:false,del:false},receipts:{view:true,add:true,edit:false,del:false}};
+function can(area,act){if(!ME)return false;if(ME.role==='admin')return true;const p=(ME.perms||{})[area]||{};return p[act]===true}
+function deny(){toast('مالكش صلاحية للحركة دي. كلم صاحب المعرض.');return false}
+function permGridHtml(perms){const P=perms||{};return '<div class="permgrid">'+PERM_AREAS.map(function(a){const r=P[a[0]]||{};return '<div class="permrow"><span class="pn">'+a[1]+'</span>'+PERM_ACTS.map(function(c){return '<label class="ptick"><input type="checkbox" data-pa="'+a[0]+'" data-pact="'+c[0]+'"'+(r[c[0]]===true?' checked':'')+'><span>'+c[1]+'</span></label>'}).join('')+'</div>'}).join('')+'</div>'}
+function readPerms(root){const o={};root.querySelectorAll('[data-pa]').forEach(function(i){const a=i.dataset.pa,c=i.dataset.pact;o[a]=o[a]||{};o[a][c]=i.checked});return o}
+function applyPerms(){const navMap={cust:['customers','view'],rem:['customers','view'],ch:['cheques','view'],acc:['expenses','view']};document.querySelectorAll('#nav a').forEach(function(a){const k=a.dataset.k,m=navMap[k];if(m&&!can(m[0],m[1]))a.style.display='none';if(k==='admin'&&ME&&ME.role!=='admin')a.style.display='none'});const hide=[['newCust','customers','add'],['delCust','customers','del'],['payBtn','payments','add'],['upR','receipts','add'],['newCheque','cheques','add'],['addExp','expenses','add'],['saveNote','customers','edit'],['blockBtn','customers','edit']];hide.forEach(function(h){const el=document.getElementById(h[0]);if(el&&!can(h[1],h[2]))el.style.display='none'});if(!can('payments','del'))document.querySelectorAll('[data-del]').forEach(function(e){e.style.display='none'});if(!can('receipts','del'))document.querySelectorAll('[data-dr]').forEach(function(e){e.style.display='none'});if(!can('expenses','del'))document.querySelectorAll('[data-dx]').forEach(function(e){e.style.display='none'});if(!can('cheques','edit'))document.querySelectorAll('[data-cs]').forEach(function(e){e.disabled=true});if(!can('customers','edit'))document.querySelectorAll('[data-cost]').forEach(function(e){e.disabled=true})}
+
 
 async function rpc(fn,args){
   const r=await fetch(SUPA.url+'/rest/v1/rpc/'+fn,{method:'POST',headers:{'apikey':SUPA.key,'Authorization':'Bearer '+SUPA.key,'Content-Type':'application/json'},body:JSON.stringify(args||{})});
@@ -694,6 +708,7 @@ function addUserModal(){
   <label class="f">الفرع</label><input class="in sm" id="uBranch" list="brList" placeholder="اكتب اسم الفرع"><datalist id="brList">${BRANCHES.map(b=>`<option>${esc(b)}</option>`).join('')}</datalist>
   <label class="f">الصلاحية</label><select class="in sm" id="uRole"><option value="staff">موظف (فرعه بس)</option><option value="admin">صاحب المعرض (كل الفروع)</option></select>
   <label class="f">كلمة السر (سيبها فاضية وأنا أعملها)</label><input class="in sm" id="uPass" dir="ltr" placeholder="اتوماتيك">
+  <div class="f">الصلاحيات</div><div class="sub" style="margin-bottom:2px">دي أقل صلاحية افتراضية. علّم اللي الموظف محتاجه.</div>${permGridHtml(DEFAULT_PERMS)}
   <div class="err" id="uErr"></div>
   <div class="row" style="gap:10px;margin-top:10px"><button class="btn" id="uSave" style="flex:2">حفظ</button><button class="btn2" id="uCancel" style="flex:1">إلغاء</button></div>`);
   d.querySelector('#uCancel').onclick=()=>d.remove();
@@ -701,6 +716,7 @@ function addUserModal(){
     const g=id=>d.querySelector('#'+id).value.trim();
     try{
       const r=await rpc('inst_add_user',{p_token:TOKEN,p_email:g('uMail'),p_name:g('uName'),p_branch:g('uBranch'),p_role:d.querySelector('#uRole').value,p_password:g('uPass')});
+      const pr=await rpc('inst_set_perms',{p_token:TOKEN,p_id:r.user.id,p_perms:readPerms(d)});r.user=pr.user;
       USERS=USERS.concat([r.user]);d.remove();
       modal(`<h3>اتضاف الموظف</h3><div class="sub">ابعتله البيانات دي وخلّيه يغيّر كلمة السر بعد أول دخول.</div>
       <div class="card" style="margin-top:10px"><div class="sub">البريد</div><b dir="ltr">${esc(r.user.email)}</b><div class="sub" style="margin-top:8px">كلمة السر</div><b dir="ltr" style="font-size:22px">${esc(r.password)}</b></div>
@@ -715,12 +731,13 @@ function editUserModal(u){
   <label class="f">الفرع</label><input class="in sm" id="eBranch" list="brList2" value="${esc(u.branch||'')}"><datalist id="brList2">${BRANCHES.map(b=>`<option>${esc(b)}</option>`).join('')}</datalist>
   <label class="f">الصلاحية</label><select class="in sm" id="eRole"><option value="staff" ${u.role==='staff'?'selected':''}>موظف</option><option value="admin" ${u.role==='admin'?'selected':''}>صاحب المعرض</option></select>
   <label class="f">كلمة سر جديدة (سيبها فاضية لو مش عايز تغيّرها)</label><input class="in sm" id="ePass" dir="ltr">
+  <div class="f">الصلاحيات</div><div class="sub" style="margin-bottom:2px">علّم أو شيل أي صلاحية في أي وقت.</div>${permGridHtml(u.perms)}
   <div class="err" id="eErr"></div>
   <div class="row" style="gap:10px;margin-top:10px"><button class="btn" id="eSave" style="flex:2">حفظ</button><button class="btn2" id="eStop" style="flex:1;color:var(--bad)">${u.active?'إيقاف':'تشغيل'}</button></div>`);
   d.querySelector('#eSave').onclick=async()=>{
     try{
       const r=await rpc('inst_update_user',{p_token:TOKEN,p_id:u.id,p_name:d.querySelector('#eName').value.trim(),p_branch:d.querySelector('#eBranch').value.trim(),p_role:d.querySelector('#eRole').value,p_active:u.active,p_password:d.querySelector('#ePass').value});
-      USERS=USERS.map(x=>x.id===r.user.id?Object.assign(x,r.user):x);d.remove();render();toast('اتحفظ');
+      const pr=await rpc('inst_set_perms',{p_token:TOKEN,p_id:r.user.id,p_perms:readPerms(d)});USERS=USERS.map(x=>x.id===pr.user.id?Object.assign(x,pr.user):x);d.remove();render();toast('اتحفظ');
     }catch(e){d.querySelector('#eErr').textContent=e.message}
   };
   d.querySelector('#eStop').onclick=async()=>{
@@ -774,7 +791,7 @@ function render(){
   else if(h.startsWith('#/accounts')){k='acc';html=vAcc()}
   else if(h.startsWith('#/admin')){k='admin';html=vAdmin()}
   else html=vHome();
-  app.innerHTML=html;updateMeChip();
+  app.innerHTML=html;updateMeChip();applyPerms();
   document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.k===k));
   document.getElementById('backBtn').style.display=h.startsWith('#/customer/')?'':'none';
   bind(h);
