@@ -435,14 +435,61 @@ function noteDocHtml(c,notes,mode){
   const page=(mode==='a4'?'@page{size:A4 portrait;margin:0}':'@page{size:A5 landscape;margin:0}');
   return '<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>كمبيالة '+esc(cname(c))+'</title><style>'+page+NOTE_CSS+'</style></head><body>'+notes.map(function(n){return noteHtml(c,n)}).join('')+'</body></html>';
 }
-function printNotes(c,notes,mode){
-  if(!notes||!notes.length)return;
+
+/* ===== معاينة وتعديل قبل الطباعة =====
+   الورقة بتتعرض زي ما هتتطبع، أي خانة تتعدل على الشاشة، والطباعة بتطلع بنفس اللي شايفه.
+   التعديل بيتحفظ في الذاكرة للطبعة الجاية بس — مش بيلمس بيانات العميل. */
+const PAPER_EDITS={};
+function printHtml(html){
   const old=document.getElementById('printFrame');if(old)old.remove();
   const f=document.createElement('iframe');f.id='printFrame';
   f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';
   document.body.appendChild(f);
-  const d=f.contentWindow.document;d.open();d.write(noteDocHtml(c,notes,mode));d.close();
-  setTimeout(function(){try{f.contentWindow.focus();f.contentWindow.print()}catch(e){toast('المتصفح منع الطباعة. جرّب من Chrome.')}},500)
+  const d=f.contentWindow.document;d.open();d.write(html);d.close();
+  setTimeout(function(){try{f.contentWindow.focus();f.contentWindow.print()}catch(e){toast('المتصفح منع الطباعة. جرّب من Chrome.')}},550);
+}
+function openDocPreview(o){
+  const old=document.getElementById('pvOv');if(old)old.remove();
+  const ov=document.createElement('div');ov.id='pvOv';
+  ov.style.cssText='position:fixed;inset:0;z-index:2147483600;background:#0d0d0d;display:flex;flex-direction:column';
+  const bar=document.createElement('div');
+  bar.style.cssText='display:flex;gap:8px;padding:8px 10px;background:#191919;color:#eee;align-items:center;flex-wrap:wrap';
+  bar.innerHTML='<b style="flex:1;font-size:14px">'+esc(o.title)+'</b>'+
+    '<button class="btn" id="pvPrint" style="padding:8px 16px">طباعة</button>'+
+    '<button class="btn2" id="pvReset" style="padding:8px 12px">رجوع للأصل</button>'+
+    '<button class="btn2" id="pvClose" style="padding:8px 12px">إغلاق</button>';
+  const hint=document.createElement('div');
+  hint.style.cssText='padding:6px 10px;background:#232323;color:#aaa;font-size:12px;line-height:1.6';
+  hint.textContent='دوس على أي خانة في الورقة وعدّلها — اللي بتشوفه هو اللي بيتطبع. التعديل ده للطباعة بس ومش بيغيّر بيانات العميل.';
+  const wrap=document.createElement('div');
+  wrap.style.cssText='flex:1;overflow:auto;background:#333';
+  const f=document.createElement('iframe');
+  f.id='pvFrame';
+  f.style.cssText='width:100%;height:100%;border:0;background:#fff;display:block';
+  wrap.appendChild(f);
+  ov.appendChild(bar);ov.appendChild(hint);ov.appendChild(wrap);
+  document.body.appendChild(ov);
+  const z=Math.min(1,Math.max(.34,(window.innerWidth-30)/800));
+  const page='<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><style>html{zoom:'+z+'} '+o.css+'</style></head><body contenteditable="true" spellcheck="false">'+o.body+'</body></html>';
+  f.srcdoc=page;
+  function edited(){
+    try{return f.contentDocument.body.innerHTML.replace(/ ?contenteditable="true"/g,'')}catch(e){return o.body}
+  }
+  bar.querySelector('#pvPrint').onclick=function(){
+    const body=edited();
+    o.keep(body);
+    printHtml('<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>'+esc(o.title)+'</title><style>'+o.css+'</style></head><body>'+body+'</body></html>');
+  };
+  bar.querySelector('#pvReset').onclick=function(){
+    o.keep(null);
+    f.srcdoc=page;
+    toast('رجعت للنسخة الأصلية');
+  };
+  bar.querySelector('#pvClose').onclick=function(){ov.remove()};
+}
+function printNotes(c,notes,mode){
+  if(!notes||!notes.length)return;
+  printHtml(noteDocHtml(c,notes,mode));
 }
 function notesCard(c){
   const ns=(c.notes||[]);
@@ -454,8 +501,17 @@ function printNotesModal(c,notes){
   const d=modal('<h3>طباعة '+notes.length+' كمبيالة</h3><div class="sub">'+notes.map(function(n){return 'رقم '+n.no+' · '+fmt(n.amount)+' ج.م'}).join('<br>')+'</div>'+
     '<label class="f" style="margin-top:10px">مقاس الورق</label>'+
     '<select class="in sm" id="prMode"><option value="a5">A5 عرضي — ورقة لكل كمبيالة</option><option value="a4">A4 — اتنين على الورقة</option></select>'+
-    '<div class="row" style="gap:8px;margin-top:10px"><button class="btn" id="prGo" style="flex:2">طباعة</button><button class="btn2" id="prNo" style="flex:1">إغلاق</button></div>');
+    '<div class="row" style="gap:8px;margin-top:10px"><button class="btn" id="prGo" style="flex:2">طباعة</button><button class="btn2" id="prPrev" style="flex:1.5">معاينة وتعديل</button><button class="btn2" id="prNo" style="flex:1">إغلاق</button></div>');
   d.querySelector('#prNo').onclick=function(){d.remove()};
+  d.querySelector('#prPrev').onclick=function(){
+    const mode=d.querySelector('#prMode').value;
+    const key=c.id+':notes:'+mode+':'+notes.map(function(n){return n.no}).join(',');
+    const css=(mode==='a4'?'@page{size:A4 portrait;margin:0}':'@page{size:A5 landscape;margin:0}')+NOTE_CSS;
+    openDocPreview({title:'معاينة الكمبيالات — '+cname(c),css:css,
+      body:PAPER_EDITS[key]||notes.map(function(n){return noteHtml(c,n)}).join(''),
+      keep:function(b){if(b===null)delete PAPER_EDITS[key];else PAPER_EDITS[key]=b}});
+    d.remove();
+  };
   d.querySelector('#prGo').onclick=function(){printNotes(c,notes,d.querySelector('#prMode').value)}
 }
 function makeNotesModal(c){
@@ -867,7 +923,7 @@ function docAqd(c){
   return '<div class="doc">'+docHead()+docFill(DOC_AQD,v)+'</div>';
 }
 function papersCard(c){
-  return '<h2>أوراق العميل</h2><div class="card"><div class="sub">بيعة الأقساط، إقرار استلام السيارة، وعقد بيع السيارة — بتتطبع مليانة من بيانات العميل — بالتواريخ زي الورق — والتوقيعات بس هي اللي بتطلع فاضية.</div>'+
+  return '<h2>أوراق العميل</h2><div class="card"><div class="sub">بيعة الأقساط، إقرار استلام السيارة، وعقد بيع السيارة — بتتطبع مليانة من بيانات العميل — بالتواريخ زي الورق — والتوقيعات بس هي اللي بتطلع فاضية. ولو حاجة طلعت غلط، افتح «معاينة وتعديل» وصلّحها قبل الطباعة.</div>'+
     '<button class="btn" id="papersBtn" style="width:100%;margin-top:10px">طباعة الأوراق</button></div>';
 }
 function papersModal(c){
@@ -883,8 +939,18 @@ function papersModal(c){
     '<label class="chk"><input type="checkbox" id="pk2" checked><span>إقرار استلام سيارة</span></label>'+
     '<label class="chk"><input type="checkbox" id="pk3" checked><span>عقد بيع سيارة</span></label>'+
     (miss.length?'<div class="sub" style="margin-top:10px;color:var(--warn)">ناقص في بيانات العميل: '+esc(miss.join(' · '))+' — الخانات دي هتطلع فاضية.</div>':'')+
-    '<div class="row" style="gap:8px;margin-top:12px"><button class="btn" id="pkGo" style="flex:2">طباعة</button><button class="btn2" id="pkNo" style="flex:1">إلغاء</button></div>');
+    '<div class="row" style="gap:8px;margin-top:12px"><button class="btn" id="pkGo" style="flex:2">طباعة</button><button class="btn2" id="pkPrev" style="flex:1.6">معاينة وتعديل</button><button class="btn2" id="pkNo" style="flex:1">إلغاء</button></div>');
   d.querySelector('#pkNo').onclick=function(){d.remove()};
+  d.querySelector('#pkPrev').onclick=function(){
+    const w={biaa:d.querySelector('#pk1').checked,iqrar:d.querySelector('#pk2').checked,aqd:d.querySelector('#pk3').checked};
+    const parts=[];if(w.biaa)parts.push(docBiaa(c));if(w.iqrar)parts.push(docIqrar(c));if(w.aqd)parts.push(docAqd(c));
+    if(!parts.length){toast('اختار ورقة واحدة على الأقل');return}
+    const key=c.id+':papers:'+(w.biaa?'1':'0')+(w.iqrar?'1':'0')+(w.aqd?'1':'0');
+    openDocPreview({title:'معاينة الأوراق — '+cname(c),css:DOC_CSS,
+      body:PAPER_EDITS[key]||parts.join(''),
+      keep:function(b){if(b===null)delete PAPER_EDITS[key];else PAPER_EDITS[key]=b}});
+    d.remove();
+  };
   d.querySelector('#pkGo').onclick=function(){
     printPapers(c,{biaa:d.querySelector('#pk1').checked,iqrar:d.querySelector('#pk2').checked,aqd:d.querySelector('#pk3').checked});
   };
@@ -895,13 +961,7 @@ function printPapers(c,which){
   if(which.iqrar)parts.push(docIqrar(c));
   if(which.aqd)parts.push(docAqd(c));
   if(!parts.length){toast('اختار ورقة واحدة على الأقل');return}
-  const html='<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>أوراق '+esc(cname(c))+'</title><style>'+DOC_CSS+'</style></head><body>'+parts.join('')+'</body></html>';
-  const old=document.getElementById('printFrame');if(old)old.remove();
-  const f=document.createElement('iframe');f.id='printFrame';
-  f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';
-  document.body.appendChild(f);
-  const dd=f.contentWindow.document;dd.open();dd.write(html);dd.close();
-  setTimeout(function(){try{f.contentWindow.focus();f.contentWindow.print()}catch(e){toast('المتصفح منع الطباعة. جرّب من Chrome.')}},600);
+  printHtml('<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>أوراق '+esc(cname(c))+'</title><style>'+DOC_CSS+'</style></head><body>'+parts.join('')+'</body></html>');
 }
 
 function vCustomer(id){
