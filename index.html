@@ -160,9 +160,9 @@ function seed(){
 let S;
 function load(){
   try{S=JSON.parse(localStorage.getItem(KEY));}catch(e){S=null}
-  if(!S||!S.customers||S.v!==2||daysBetween(S.gen,todayISO())>25){S=seed();save();}
+  if(!S||!S.customers||S.v!==2||(!S.touched&&daysBetween(S.gen,todayISO())>25)){S=seed();S.touched=false;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 }
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function save(){S.touched=true;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 
 /* ---------- calculations ---------- */
 function schedule(c){
