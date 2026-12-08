@@ -133,7 +133,7 @@ const daysBetween=(a,b)=>Math.round((parse(b)-parse(a))/864e5);
 const addMonths=(y,m,k,day)=>{const t=y*12+m+k;return (Math.floor(t/12))+'-'+pad(t%12+1)+'-'+pad(day)};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const normQ=s=>String(s??'').replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/[\u064B-\u0652\u0670\u0640]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
-const hit=c=>{const w=normQ(q).split(' ');const hay=normQ([c.name,c.vehicle.model,c.phone,c.guarantor].join(' '));return w.every(t=>hay.includes(t))};
+const hit=c=>{const w=normQ(q).split(' ');const hay=normQ([c.name,c.vehicle.model,c.phone,c.guarantor,c.vin,c.engine].join(' '));return w.every(t=>hay.includes(t))};
 const toNum=s=>{const m={'٠':0,'١':1,'٢':2,'٣':3,'٤':4,'٥':5,'٦':6,'٧':7,'٨':8,'٩':9};return Number(String(s).replace(/[٠-٩]/g,c=>m[c]).replace(/[,٬\s]/g,'').replace('٫','.'))};
 const waNum=p=>{p=String(p).replace(/\D/g,'');return p.startsWith('0')?'2'+p:p};
 const waRemind=(c,i)=>'https://wa.me/'+waNum(c.phone)+'?text='+encodeURIComponent('السلام عليكم يا '+c.name+'، تذكير ودي: عليك '+i.lateCount+' '+(i.lateCount>2?'أقساط':(i.lateCount==2?'قسطين':'قسط'))+' متأخرة بإجمالي '+fmt(i.overdue)+' جنيه على '+c.vehicle.model+'. ياريت نتواصل لتسوية الدفعة. شكرًا.');
@@ -189,7 +189,7 @@ function can(area,act){if(!ME)return false;if(ME.role==='admin')return true;cons
 function deny(){toast('مالكش صلاحية للحركة دي. كلم صاحب المعرض.');return false}
 function permGridHtml(perms){const P=perms||{};return '<div class="permgrid">'+PERM_AREAS.map(function(a){const r=P[a[0]]||{};return '<div class="permrow"><span class="pn">'+a[1]+'</span>'+PERM_ACTS.map(function(c){return '<label class="ptick"><input type="checkbox" data-pa="'+a[0]+'" data-pact="'+c[0]+'"'+(r[c[0]]===true?' checked':'')+'><span>'+c[1]+'</span></label>'}).join('')+'</div>'}).join('')+'</div>'}
 function readPerms(root){const o={};root.querySelectorAll('[data-pa]').forEach(function(i){const a=i.dataset.pa,c=i.dataset.pact;o[a]=o[a]||{};o[a][c]=i.checked});return o}
-function applyPerms(){const navMap={cust:['customers','view'],rem:['customers','view'],ch:['cheques','view'],acc:['expenses','view']};document.querySelectorAll('#nav a').forEach(function(a){const k=a.dataset.k,m=navMap[k];if(m&&!can(m[0],m[1]))a.style.display='none';if(k==='admin'&&ME&&ME.role!=='admin')a.style.display='none'});const hide=[['newCust','customers','add'],['delCust','customers','del'],['payBtn','payments','add'],['upR','receipts','add'],['newCheque','cheques','add'],['addExp','expenses','add'],['saveNote','customers','edit'],['blockBtn','customers','edit']];hide.forEach(function(h){const el=document.getElementById(h[0]);if(el&&!can(h[1],h[2]))el.style.display='none'});if(!can('payments','del'))document.querySelectorAll('[data-del]').forEach(function(e){e.style.display='none'});if(!can('receipts','del'))document.querySelectorAll('[data-dr]').forEach(function(e){e.style.display='none'});if(!can('expenses','del'))document.querySelectorAll('[data-dx]').forEach(function(e){e.style.display='none'});if(!can('cheques','edit'))document.querySelectorAll('[data-cs]').forEach(function(e){e.disabled=true});if(!can('customers','edit'))document.querySelectorAll('[data-cost]').forEach(function(e){e.disabled=true})}
+function applyPerms(){const navMap={cust:['customers','view'],rem:['customers','view'],ch:['cheques','view'],acc:['expenses','view']};document.querySelectorAll('#nav a').forEach(function(a){const k=a.dataset.k,m=navMap[k];if(m&&!can(m[0],m[1]))a.style.display='none';if(k==='admin'&&ME&&ME.role!=='admin')a.style.display='none'});const hide=[['newCust','customers','add'],['delCust','customers','del'],['payBtn','payments','add'],['upR','receipts','add'],['newCheque','cheques','add'],['addExp','expenses','add'],['saveNote','customers','edit'],['blockBtn','customers','edit'],['editCust','customers','edit'],['upIdC','receipts','add'],['upIdG','receipts','add']];hide.forEach(function(h){const el=document.getElementById(h[0]);if(el&&!can(h[1],h[2]))el.style.display='none'});if(!can('payments','del'))document.querySelectorAll('[data-del]').forEach(function(e){e.style.display='none'});if(!can('receipts','del'))document.querySelectorAll('[data-dr]').forEach(function(e){e.style.display='none'});if(!can('expenses','del'))document.querySelectorAll('[data-dx]').forEach(function(e){e.style.display='none'});if(!can('cheques','edit'))document.querySelectorAll('[data-cs]').forEach(function(e){e.disabled=true});if(!can('customers','edit'))document.querySelectorAll('[data-cost]').forEach(function(e){e.disabled=true})}
 
 
 async function rpc(fn,args){
@@ -399,7 +399,7 @@ const NOTE_CSS='*{box-sizing:border-box}body{margin:0;font-family:Tahoma,Arial,s
   '.sheet2 .note:nth-child(2n){page-break-after:always;border-left:0}';
 function noteFill(t,c,n){
   const i=info(c);
-  const map={'{{name}}':cname(c),'{{address}}':(c.address||'—'),'{{guarantor}}':(c.guarantor||'—'),
+  const map={'{{name}}':cname(c),'{{address}}':(c.idAddress||c.address||'—'),'{{guarantor}}':(c.guarantor||'—'),
     '{{amount_fig}}':fmt(n.amount),'{{amount_words}}':tafqeet(n.amount),'{{due}}':fmtD(n.due),
     '{{car}}':((c.vehicle&&c.vehicle.model)||'—'),'{{year}}':((c.vehicle&&c.vehicle.year)||'—'),
     '{{branch}}':(c.branch||'—'),'{{no}}':String(n.no)};
@@ -585,7 +585,7 @@ function vCust(){
   const A=all();const cnt=k=>A.filter(x=>isFlt(x,k)&&(bf==='all'||x.c.branch===bf)).length;
   const bchips=isAdmin()&&BRANCHES.length>1?`<div class="chips">${[['all','كل الفروع'],...BRANCHES.map(b=>[b,b])].map(([k,l])=>`<span class="chip ${bf===k?'on':''}" data-bf="${esc(k)}">${esc(l)}</span>`).join('')}</div>`:'';
   return `<div class="row" style="margin-bottom:10px"><h2 style="margin:0">العملاء (${A.length})</h2><button class="btn2" id="newCust">+ عميل جديد</button></div>
-  <input class="search" id="q" placeholder="ابحث بالاسم أو العربية أو الموبايل" value="${esc(q)}">
+  <input class="search" id="q" placeholder="ابحث بالاسم أو الموبايل أو العربية أو رقم الشاسيه" value="${esc(q)}">
   ${bchips}
   <div class="chips">${[['all','الكل'],['late','متأخر'],['ok','منتظم'],['done','خلص'],['blocked','محظور']].map(([k,l])=>`<span class="chip ${flt===k?'on':''}" data-f="${k}">${l} (${cnt(k)})</span>`).join('')}</div>
   <div id="list">${custListHtml()}</div>`;
@@ -593,7 +593,7 @@ function vCust(){
 const sLabel={paid:['اتدفع','s-paid'],late:['متأخر','s-late'],part:['جزئي','s-part'],fut:['لسه','s-fut']};
 function rurl(r){return SUPA.url+'/storage/v1/object/public/inst-receipts/'+String(r.path).split('/').map(encodeURIComponent).join('/')}
 function receiptsBlock(c){
-  const rc=RECEIPTS.filter(r=>r.customer_id===c.id);
+  const rc=RECEIPTS.filter(r=>r.customer_id===c.id&&!isIdRow(r));
   return `<h2>صور الإيصالات (${rc.length})</h2><div class="card"><div class="rgrid">${rc.map(r=>`<div class="rthumb"><a href="${rurl(r)}" target="_blank" rel="noopener"><img src="${rurl(r)}" loading="lazy" alt=""></a><button class="del" data-dr="${r.id}">x</button></div>`).join('')}</div>${rc.length?'':'<div class="sub" style="margin-top:8px">مفيش صور بعد. ارفع صورة الإيصال من الموبايل.</div>'}<button class="up" id="upR">ارفع صور إيصالات</button><input type="file" id="upF" accept="image/*" multiple hidden><div class="prog" id="upP" style="display:none"><i></i></div></div>`;
 }
 function compressImg(file,max,q){
@@ -628,6 +628,86 @@ async function uploadReceipts(c,files){
   render();
   toast(failed?(done+' اترفعوا و'+failed+' فشلوا'):('اترفع '+done+' صورة'));
 }
+
+/* ---------- بيانات العربية والورق + صور البطاقات ---------- */
+const ID_LABELS={cid:'بطاقة العميل',gid:'بطاقة الضامن'};
+const isIdRow=r=>!!r&&(r.label===ID_LABELS.cid||r.label===ID_LABELS.gid);
+function dOr(v){return (v==null||String(v).trim()==='')?'—':String(v)}
+function condTxt(v){return v==='zero'?'زيرو':(v==='used'?'مستعمل':'—')}
+function dtOr(v){return (v&&/^\d{4}-\d{2}-\d{2}$/.test(v))?fmtD(v):'—'}
+function custDocsCard(c){
+  const kv=(l,v)=>`<div><span>${l}</span><b style="font-size:16px">${esc(v)}</b></div>`;
+  const any=[c.vin,c.engine,c.supplier,c.color,c.cond,c.idAddress,c.homeAddress,c.saleDate,c.deliveryDate,c.guarAddr,c.guarPhone].some(v=>v!=null&&String(v).trim()!=='');
+  const line=(l,v)=>`<div style="margin-top:10px"><div class="lbl">${l}</div><div style="font-weight:700">${esc(dOr(v))}</div></div>`;
+  return `<h2>بيانات العربية والورق</h2><div class="card">
+   <div class="row"><b>${any?'البيانات المسجلة':'لسه مفيش بيانات'}</b><button class="btn2" id="editCust">${any?'تعديل':'إضافة البيانات'}</button></div>
+   ${any?`<div class="kv">${kv('رقم الشاسيه',dOr(c.vin))}${kv('رقم الماتور',dOr(c.engine))}${kv('المورد',dOr(c.supplier))}${kv('اللون',dOr(c.color))}${kv('زيرو / مستعمل',condTxt(c.cond))}${kv('موبايل الضامن',dOr(c.guarPhone))}${kv('تاريخ البيع',dtOr(c.saleDate))}${kv('تاريخ التسليم',dtOr(c.deliveryDate))}</div>
+   ${line('عنوان البطاقة',c.idAddress)}${line('عنوان السكن',c.homeAddress)}${line('عنوان الضامن',c.guarAddr)}`
+   :'<div class="sub" style="margin-top:6px">ضيف رقم الشاسيه والماتور والمورد واللون وعنوان البطاقة. البيانات دي بتظهر في الكمبيالة، والبحث بيلاقي العميل برقم الشاسيه والماتور.</div>'}
+  </div>`;
+}
+function idSlot(c,kind,title){
+  const rows=RECEIPTS.filter(r=>r.customer_id===c.id&&r.label===ID_LABELS[kind]);
+  const upId=kind==='cid'?'upIdC':'upIdG', fiId=kind==='cid'?'upIdFC':'upIdFG';
+  return `<div style="margin-top:14px"><div class="row"><span class="lbl">${title}</span><span class="sub">${rows.length?rows.length+' صورة':'مفيش صورة'}</span></div>
+   ${rows.length?`<div class="rgrid">${rows.map(r=>`<div class="rthumb"><a href="${rurl(r)}" target="_blank" rel="noopener"><img src="${rurl(r)}" loading="lazy" alt=""></a><button class="del" data-dr="${r.id}">x</button></div>`).join('')}</div>`:''}
+   <button class="up" id="${upId}">${rows.length?'استبدل أو ضيف صورة':'ارفع صورة البطاقة'}</button>
+   <input type="file" id="${fiId}" accept="image/*" multiple hidden></div>`;
+}
+function idPhotosBlock(c){
+  if(!can('receipts','view'))return '';
+  return `<h2>صور البطاقات</h2><div class="card"><div class="sub">صور بطاقة العميل وبطاقة الضامن. بتتصغّر على الموبايل قبل الرفع، وبتشوفها حسابات الفرع بس.</div>${idSlot(c,'cid','بطاقة العميل')}${idSlot(c,'gid','بطاقة الضامن')}</div>`;
+}
+async function uploadImages(c,files,label,max,q){
+  let done=0,failed=0;
+  for(const f of files){
+    try{
+      const blob=await compressImg(f,max||1600,q||0.72);
+      const path=c.id+'/'+Date.now().toString(36)+Math.random().toString(36).slice(2,10)+Math.random().toString(36).slice(2,10)+'.jpg';
+      const r=await fetch(SUPA.url+'/storage/v1/object/inst-receipts/'+path,{method:'POST',headers:{'apikey':SUPA.key,'Authorization':'Bearer '+SUPA.key,'Content-Type':'image/jpeg'},body:blob});
+      if(!r.ok)throw new Error('الرفع فشل');
+      const id='r'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+      await rpc('inst_add_receipt',{p_token:TOKEN,p_id:id,p_customer:c.id,p_path:path,p_mime:'image/jpeg',p_size:blob.size,p_label:label});
+      RECEIPTS.push({id:id,customer_id:c.id,path:path,mime:'image/jpeg',size_bytes:blob.size,label:label,created_at:new Date().toISOString(),deleted:false});
+      done++;
+    }catch(e){failed++}
+  }
+  render();
+  return {done:done,failed:failed};
+}
+async function uploadIdPhotos(c,files,kind){
+  toast('بيرفع الصور…');
+  const r=await uploadImages(c,files,ID_LABELS[kind],1400,0.7);
+  toast(r.failed?(r.done+' اترفعوا و'+r.failed+' فشلوا'):('اترفع '+r.done+' صورة'));
+}
+function custEditModal(c){
+  if(!can('customers','edit'))return deny();
+  const v=k=>esc(c[k]==null?'':String(c[k]));
+  const d=modal(`<h3>بيانات ${esc(cname(c))}</h3><div class="sub">كلها اختيارية. اللي بتكتبه بيظهر في ملف العميل والكمبيالة.</div>
+  <label class="f">رقم الشاسيه (VIN)</label><input class="in sm" id="edVin" dir="ltr" value="${v('vin')}">
+  <label class="f">رقم الماتور</label><input class="in sm" id="edEng" dir="ltr" value="${v('engine')}">
+  <div class="row" style="gap:8px;align-items:flex-end"><label class="f" style="flex:1">المورد<input class="in sm" id="edSup" value="${v('supplier')}"></label><label class="f" style="flex:1">لون العربية<input class="in sm" id="edColor" value="${v('color')}"></label></div>
+  <label class="f">زيرو ولا مستعمل</label><select class="in sm" id="edCond"><option value="">— مش محدد —</option><option value="zero"${c.cond==='zero'?' selected':''}>زيرو</option><option value="used"${c.cond==='used'?' selected':''}>مستعمل</option></select>
+  <div class="row" style="gap:8px;align-items:flex-end"><label class="f" style="flex:1">تاريخ البيع<input class="in sm" type="date" id="edSale" value="${v('saleDate')}"></label><label class="f" style="flex:1">تاريخ التسليم<input class="in sm" type="date" id="edDeliv" value="${v('deliveryDate')}"></label></div>
+  <label class="f">عنوان البطاقة (المكتوب في البطاقة)</label><input class="in sm" id="edIdAddr" value="${v('idAddress')}" placeholder="العنوان اللي في بطاقة الرقم القومي">
+  <label class="f">عنوان السكن</label><input class="in sm" id="edHome" value="${v('homeAddress')}" placeholder="عنوانه اللي ساكن فيه">
+  <label class="f">اسم الضامن</label><input class="in sm" id="edGName" value="${v('guarantor')}">
+  <div class="row" style="gap:8px;align-items:flex-end"><label class="f" style="flex:1">موبايل الضامن<input class="in sm" id="edGPhone" dir="ltr" inputmode="tel" value="${v('guarPhone')}"></label><label class="f" style="flex:1">عنوان الضامن<input class="in sm" id="edGAddr" value="${v('guarAddr')}"></label></div>
+  <div class="err" id="edErr"></div>
+  <div class="row" style="margin-top:10px;gap:10px"><button class="btn" id="edSave" style="flex:2">حفظ</button><button class="btn2" id="edNo" style="flex:1">إلغاء</button></div>`);
+  const g=id=>d.querySelector('#'+id).value.trim();
+  const set=(k,val)=>{if(val===''){delete c[k]}else{c[k]=val}};
+  d.querySelector('#edNo').onclick=()=>d.remove();
+  d.querySelector('#edSave').onclick=()=>{
+    const phone=g('edGPhone');
+    if(phone&&phone.replace(/\D/g,'').length<8){d.querySelector('#edErr').textContent='راجع رقم موبايل الضامن';return}
+    set('vin',g('edVin'));set('engine',g('edEng'));set('supplier',g('edSup'));set('color',g('edColor'));set('cond',g('edCond'));
+    set('saleDate',g('edSale'));set('deliveryDate',g('edDeliv'));set('idAddress',g('edIdAddr'));set('homeAddress',g('edHome'));
+    set('guarantor',g('edGName'));set('guarPhone',phone);set('guarAddr',g('edGAddr'));
+    save();d.remove();render();toast('البيانات اتحفظت ✔');
+  };
+}
+
 function vCustomer(id){
   const c=S.customers.find(x=>x.id===id);if(!c)return '<div class="empty">العميل غير موجود</div>';
   const i=info(c),[lb,cl]=stBadge[i.status];
@@ -638,7 +718,7 @@ function vCustomer(id){
     return `<tr><td>${it.label}</td><td>${dcell}</td><td class="a">${fmt(it.amount)}</td><td>${tag}</td></tr>`}).join('');
   const pays=c.payments.slice().sort((a,b)=>b.date.localeCompare(a.date));
   return `<div class="card"><div class="row"><div><div class="nm" style="font-size:22px">${esc(cname(c))}</div><div class="veh">${esc(c.branch)}</div></div><span class="badge ${cl}">${lb}</span></div>
-   <div class="kv"><div><span>الموبايل</span><b dir="ltr" style="text-align:right"><a href="tel:${esc(c.phone)}" style="color:var(--silver);text-decoration:none">${esc(c.phone)}</a></b></div><div><span>الضامن</span><b style="font-size:16px">${esc(c.guarantor)}</b></div></div></div>
+   <div class="kv"><div><span>الموبايل</span><b dir="ltr" style="text-align:right"><a href="tel:${esc(c.phone)}" style="color:var(--silver);text-decoration:none">${esc(c.phone)}</a></b></div><div><span>الضامن</span><b style="font-size:16px">${esc(dOr(c.guarantor))}</b>${c.guarPhone?`<div class="sub" dir="ltr" style="text-align:right">${esc(c.guarPhone)}</div>`:''}</div></div></div>
   <div class="card"${c.blocked?' style="border-color:var(--bad)"':''}><div class="row"><b>التعامل مع العميل</b><button class="btn2" id="blockBtn" style="${c.blocked?'color:var(--bad);border-color:var(--bad)':''}">${c.blocked?'إلغاء الحظر':'حظر التعامل'}</button></div>
    <div class="sub" style="margin-top:6px">${c.blocked?'محظور. الملاحظة بتظهر تحت اسمه في قائمة العملاء والتذكيرات.':'حظر العميل بيمنع نسيان مشكلته، مش بيمسح أقساطه.'}</div>
    <label class="f" style="margin-top:10px">ملاحظة عن العميل</label>
@@ -650,7 +730,9 @@ function vCustomer(id){
   <div class="card silver"><div class="kv" style="margin:0"><div><span>المدفوع</span><b class="pos">${fmt(i.paid)}</b></div><div><span>المتبقي</span><b>${fmt(i.remaining)}</b></div></div>
    <div class="bar"><i style="width:${pct}%"></i></div><div class="sub" style="margin-top:6px">سدد ${pct}% من السعر</div>
    ${i.overdue>0?`<div class="num" style="font-size:24px;color:var(--bad);margin-top:8px">متأخر ${fmt(i.overdue)} ج.م · ${i.daysLate} يوم</div><a class="btn2 wa-rem" target="_blank" rel="noopener" href="${waRemind(c,i)}" style="display:block;text-align:center;margin-top:10px;text-decoration:none;color:inherit">ذكّره على واتساب</a><div class="sub" style="margin-top:4px">الرقم تجريبي، الرسالة بتتفتح جاهزة قبل ما تتبعت.</div>`:''}</div>
+  ${custDocsCard(c)}
   ${receiptsBlock(c)}
+  ${idPhotosBlock(c)}
   ${notesCard(c)}
   <h2>جدول الأقساط</h2><div class="card" style="padding:6px 12px"><table class="sched">${rows}</table>
    <div class="row" style="padding-top:10px;border-top:1px solid var(--line);margin-top:4px"><span class="lbl">مجموع الجدول</span><b>${fmt(i.items.reduce((s,x)=>s+x.amount,0))}</b></div></div>
@@ -739,6 +821,7 @@ function addCustModal(){
   <label class="f">الفرع</label>${isAdmin()?`<input class="in sm" id="ncBranch" list="ncBr" placeholder="اكتب اسم الفرع"><datalist id="ncBr">${branches.map(b=>`<option>${esc(b)}</option>`).join('')}</datalist>`:`<select class="in sm" id="ncBranch">${branches.map(b=>`<option>${esc(b)}</option>`).join('')}</select>`}
   <label class="f">نوع العربية</label><select class="in sm" id="ncKind"><option>ميكروباص</option><option>سيارة</option></select>
   <div class="row" style="gap:8px;align-items:flex-end"><label class="f" style="flex:1">الموديل<input class="in sm" id="ncModel" placeholder="تويوتا هايس"></label><label class="f" style="flex:0 0 100px">السنة<input class="in sm" id="ncYear" inputmode="numeric" placeholder="2020"></label></div>
+  <div class="row" style="gap:8px;align-items:flex-end"><label class="f" style="flex:1">رقم الشاسيه (اختياري)<input class="in sm" id="ncVin" dir="ltr"></label><label class="f" style="flex:1">رقم الماتور (اختياري)<input class="in sm" id="ncEng" dir="ltr"></label></div>
   <div class="row" style="gap:8px;align-items:flex-end"><label class="f" style="flex:1">السعر الكلي<input class="in sm" id="ncPrice" inputmode="decimal"></label><label class="f" style="flex:1">المقدم<input class="in sm" id="ncDown" inputmode="decimal" placeholder="0"></label></div>
   <div class="row" style="gap:8px;align-items:flex-end"><label class="f" style="flex:1">عدد الشهور<input class="in sm" id="ncMonths" inputmode="numeric" placeholder="24"></label><label class="f" style="flex:0 0 110px">يوم القسط<input class="in sm" id="ncDay" inputmode="numeric" placeholder="5"></label></div>
   <label class="f">تاريخ أول قسط</label><input class="in sm" id="ncFirst" type="date" value="${addMonths(now.getFullYear(),now.getMonth(),1,5)}">
@@ -759,6 +842,7 @@ function addCustModal(){
     if(!first){e.textContent='اختار تاريخ أول قسط';return}
     const maxId=Math.max(0,...S.customers.map(c=>Number(String(c.id).replace(/\D/g,''))||0));
     const c={id:'c'+(maxId+1),name,phone,guarantor:guar,branch,vehicle:{kind,model,year,cost:null},price,down,months,monthly:(price-down)/months,dueDay:day,firstDue:first,downDate:todayISO(),payments:[],blocked:false,note:''};
+    const vin=g('ncVin'),eng=g('ncEng');if(vin)c.vin=vin;if(eng)c.engine=eng;
     if(down>0)c.payments.push({id:nid(),amount:down,date:c.downDate,note:'مقدم'});
     S.customers.push(c);save();d.remove();toast('اتضاف العميل ✔');location.hash='#/customer/'+c.id;
   };
@@ -1042,6 +1126,13 @@ function bind(h){
     const mkn=$('#mkNotes');if(mkn)mkn.onclick=()=>makeNotesModal(c);
     $$('[data-np]').forEach(b=>b.onclick=()=>{const n=(c.notes||[]).find(x=>x.id===b.dataset.np);if(n)printNotesModal(c,[n])});
     const ddb=$('#dueDayBtn');if(ddb)ddb.onclick=()=>dueDayModal(c);
+    const ec=$('#editCust');if(ec)ec.onclick=()=>custEditModal(c);
+    [['#upIdC','#upIdFC','cid'],['#upIdG','#upIdFG','gid']].forEach(function(pr){
+      const bt=$(pr[0]),fi=$(pr[1]);
+      if(bt)bt.onclick=function(){if(fi)fi.click()};
+      if(fi)fi.onchange=function(){const fs=Array.from(fi.files||[]);if(fs.length)uploadIdPhotos(c,fs,pr[2])};
+    });
+
     const drs=$('#dueReset');if(drs)drs.onclick=()=>clearDueOv(c);
     $$('[data-due]').forEach(b=>b.onclick=()=>dueDateModal(c,Number(b.dataset.due)));
     const bb=$('#blockBtn');if(bb)bb.onclick=()=>{c.blocked=!c.blocked;save();const y=window.scrollY;render();window.scrollTo(0,y);toast(c.blocked?'العميل اتحظر':'اتلغى الحظر')};
