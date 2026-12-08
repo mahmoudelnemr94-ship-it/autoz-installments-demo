@@ -130,6 +130,9 @@ const fmt=n=>Math.round(n).toLocaleString('en-US');
 const fmtD=s=>{const d=parse(s);return d.getDate()+' '+MONTHS[d.getMonth()]+' '+d.getFullYear()};
 const fmtDY=s=>{const d=parse(s);return d.getDate()+' '+MONTHS[d.getMonth()]+(d.getFullYear()!==new Date().getFullYear()?' '+d.getFullYear():'')};
 const fmtDS=s=>{const d=parse(s);return d.getDate()+' '+MONTHS[d.getMonth()]};
+const AR_DAYS=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+const fmtSlash=s=>{if(!s)return '';const d=parse(s);return pad(d.getDate())+' / '+pad(d.getMonth()+1)+' / '+d.getFullYear()};
+const dayName=s=>s?AR_DAYS[parse(s).getDay()]:'';
 const daysBetween=(a,b)=>Math.round((parse(b)-parse(a))/864e5);
 const addMonths=(y,m,k,day)=>{const t=y*12+m+k;return (Math.floor(t/12))+'-'+pad(t%12+1)+'-'+pad(day)};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -777,18 +780,22 @@ function docVals(c){
     guar:c.guarantor||'',guarNid:c.guarNid||'',guarPhone:c.guarPhone||'',
     kind:(c.vehicle&&c.vehicle.kind)||'',model:(c.vehicle&&c.vehicle.model)||'',year:(c.vehicle&&c.vehicle.year)||'',
     color:c.color||'',plate:c.plate||'',vin:c.vin||'',engine:c.engine||'',supplier:c.supplier||'',
-    delivery:c.deliveryDate?fmtD(c.deliveryDate):'',down:(c.down?fmt(c.down):''),
+    delivery:fmtSlash(c.deliveryDate),down:(c.down?fmt(c.down):''),
     paid:fmt(i.paid||0),paidDate:pays.length?fmtD(pays[pays.length-1].date):'',
-    remaining:fmt(i.remaining||0),remainingDue:lastItem?fmtD(lastItem.date):'',
+    remaining:fmt(i.remaining||0),remainingDue:lastItem?fmtSlash(lastItem.date):'',
     monthly:(c.monthly?fmt(c.monthly):''),months:(c.months?String(c.months):''),
-    firstDue:c.firstDue?fmtD(c.firstDue):'',ownership:c.ownershipKept||'',namedTo:c.carNamedTo||'',
-    papers:c.papersDate?fmtD(c.papersDate):'',note:c.note||'',
+    firstDue:fmtSlash(c.firstDue),ownership:c.ownershipKept||'',namedTo:c.carNamedTo||'',
+    papers:fmtSlash(c.papersDate),note:c.note||'',
     price:fmt(c.price||0),priceWords:tafqeet(c.price||0),branch:c.branch||'',
     company:DOC_COMPANY,manager:DOC_MANAGER,alt:DOC_ALT
   };
-  v.p1=inst[0]?(fmt(inst[0].amount)+' ج.م'):'';v.p1d=inst[0]?fmtD(inst[0].date):'';
-  v.p2=inst[1]?(fmt(inst[1].amount)+' ج.م'):'';v.p2d=inst[1]?fmtD(inst[1].date):'';
-  v.p3=inst[2]?(fmt(inst[2].amount)+' ج.م'):'';v.p3d=inst[2]?fmtD(inst[2].date):'';
+  v.p1=inst[0]?(fmt(inst[0].amount)+' ج.م'):'';v.p1d=inst[0]?fmtSlash(inst[0].date):'';
+  v.p2=inst[1]?(fmt(inst[1].amount)+' ج.م'):'';v.p2d=inst[1]?fmtSlash(inst[1].date):'';
+  v.p3=inst[2]?(fmt(inst[2].amount)+' ج.م'):'';v.p3d=inst[2]?fmtSlash(inst[2].date):'';
+  const cd=c.saleDate||todayISO();
+  v.cdate=fmtSlash(cd);v.dayName=dayName(cd);
+  const iq=c.deliveryDate||cd;
+  v.iqDate=fmtSlash(iq);v.iqDay=dayName(iq);
   return v;
 }
 function docFill(tpl,v){
@@ -800,7 +807,7 @@ function docHead(){
   return '<div class="dhead">'+(DOC_LOGO?'<img src="'+DOC_LOGO+'" alt="">':'')+
     '<div class="dco">'+esc(DOC_COMPANY)+'</div><div class="dmgr">'+esc(DOC_MANAGER)+'</div><div class="dmgr">'+esc(DOC_ALT)+'</div></div>';
 }
-const DOC_BIA='<div class="dtop"><span>عملية بيع اقساط شهرية</span><span>اليوم / .................................</span><span>التاريخ : &nbsp;&nbsp;&nbsp;/&nbsp;&nbsp;&nbsp;/&nbsp;٢٠٠</span></div>'+
+const DOC_BIA='<div class="dtop"><span>عملية بيع اقساط شهرية</span><span>اليوم / <b>{{dayName}}</b></span><span>التاريخ : <b>{{cdate}}</b></span></div>'+
  '<div class="dtitle">بيعة أقساط</div>'+
  '<div class="dsec">بيانات خاصة بالعميل</div>'+
  '<div class="ln"><b>اسم العميل /</b><span class="fl">{{name}}</span></div>'+
@@ -833,12 +840,12 @@ const DOC_IQ='<div class="dtitle">إقرار استلام سيارة</div>'+
  '<div class="p">المقيم في/ <span class="fl">{{addr}}</span></div>'+
  '<div class="p">بأنني استلمت السيارة ماركة/ <span class="fl">{{kind}}</span> موديل/ <span class="fl">{{model}}</span> رقم/ <span class="fl">{{plate}}</span></div>'+
  '<div class="p">شاسيه/ <span class="fl">{{vin}}</span> موتور/ <span class="fl">{{engine}}</span> اللون/ <span class="fl">{{color}}</span></div>'+
- '<div class="p">من شركة الزيات موتورز لتجارة السيارات ويمثلها م/ خالد احمد السيد محمد &nbsp;&nbsp; يوم/ ...................... &nbsp;&nbsp; الموافق/ .................................</div>'+
+ '<div class="p">من شركة الزيات موتورز لتجارة السيارات ويمثلها م/ خالد احمد السيد محمد &nbsp;&nbsp; يوم/ <b>{{iqDay}}</b> &nbsp;&nbsp; الموافق/ <b>{{iqDate}}</b></div>'+
  '<div class="p">{{iq1}}</div><div class="p">{{iq2}}</div><div class="p">{{iq3}}</div>'+
  '<div class="sig"><div><b>الشهود</b><div class="l">الاسم/</div><div class="l">التوقيع/</div></div><div><b>المقر بما فيه</b><div class="l">الاسم/</div><div class="l">التوقيع/</div></div></div>';
 const DOC_AQD='<div class="dtitle">عقد بيع سيارة</div>'+
  '<div class="p" style="text-align:center;font-weight:800">{{aqdTitle}}</div>'+
- '<div class="p">أنه في يوم ........................... الموافق &nbsp;&nbsp;&nbsp;/&nbsp;&nbsp;&nbsp;/&nbsp;٢٠٠</div>'+
+ '<div class="p">أنه في يوم <b>{{dayName}}</b> الموافق <b>{{cdate}}</b></div>'+
  '<div class="p">أولاً: باع السيد / <span class="fl" style="min-width:80mm">{{seller}}</span></div>'+
  '<div class="p">وعنوانه / <span class="fl" style="min-width:100mm">{{sellerAddr}}</span></div>'+
  '<div class="p">إلى السيد / <span class="fl" style="min-width:50mm">{{name}}</span> رقم <span class="fl">{{nid}}</span> : موبيل <span class="fl">{{phone}}</span></div>'+
@@ -864,7 +871,7 @@ function docAqd(c){
   return '<div class="doc">'+docHead()+docFill(DOC_AQD,v)+'</div>';
 }
 function papersCard(c){
-  return '<h2>أوراق العميل</h2><div class="card"><div class="sub">بيعة الأقساط، إقرار استلام السيارة، وعقد بيع السيارة — بتتطبع مليانة من بيانات العميل، والتوقيعات وخانات التاريخ بتطلع فاضية.</div>'+
+  return '<h2>أوراق العميل</h2><div class="card"><div class="sub">بيعة الأقساط، إقرار استلام السيارة، وعقد بيع السيارة — بتتطبع مليانة من بيانات العميل — بالتواريخ زي الورق — والتوقيعات بس هي اللي بتطلع فاضية.</div>'+
     '<button class="btn" id="papersBtn" style="width:100%;margin-top:10px">طباعة الأوراق</button></div>';
 }
 function papersModal(c){
