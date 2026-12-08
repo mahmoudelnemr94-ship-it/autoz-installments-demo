@@ -270,7 +270,7 @@ function vCustomer(id){
     return `<tr><td>${it.label}</td><td>${fmtDY(it.date)}</td><td class="a">${fmt(it.amount)}</td><td>${tag}</td></tr>`}).join('');
   const pays=c.payments.slice().sort((a,b)=>b.date.localeCompare(a.date));
   return `<div class="card"><div class="row"><div><div class="nm" style="font-size:22px">${esc(c.name)}</div><div class="veh">${esc(c.branch)}</div></div><span class="badge ${cl}">${lb}</span></div>
-   <div class="kv"><div><span>الموبايل (تجريبي)</span><b dir="ltr" style="text-align:right">${esc(c.phone)}</b></div><div><span>الضامن</span><b style="font-size:16px">${esc(c.guarantor)}</b></div></div></div>
+   <div class="kv"><div><span>الموبايل (تجريبي)</span><b dir="ltr" style="text-align:right"><a href="tel:${esc(c.phone)}" style="color:var(--silver);text-decoration:none">${esc(c.phone)}</a></b></div><div><span>الضامن</span><b style="font-size:16px">${esc(c.guarantor)}</b></div></div></div>
   <div class="card"><div class="lbl">العربية</div><div class="nm">${esc(c.vehicle.model)} ${c.vehicle.year}</div>
    <div class="kv"><div><span>السعر الكلي</span><b>${fmt(c.price)}</b></div><div><span>المقدم</span><b>${fmt(c.down)}</b></div><div><span>القسط الشهري</span><b>${fmt(c.monthly)}</b></div><div><span>المدة</span><b>${c.months} شهر</b></div></div></div>
   <div class="card silver"><div class="kv" style="margin:0"><div><span>المدفوع</span><b class="pos">${fmt(i.paid)}</b></div><div><span>المتبقي</span><b>${fmt(i.remaining)}</b></div></div>
