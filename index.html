@@ -86,6 +86,7 @@ nav a.on{color:#fff;background:var(--card2)}
 .sheet{max-height:92dvh;overflow-y:auto}nav a{font-size:12px}.row>*{min-width:0}
 .auth nav{display:none!important}.auth .demo{display:none}
 .me{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:7px 12px;font-weight:700;font-size:13px;cursor:pointer;margin-inline-start:auto;max-width:48%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:none}
+.offbar.stale{background:#3a331d;color:#ffe1a8}
 .offbar{position:fixed;top:0;inset-inline:0;z-index:40;background:#3a1d1d;color:#ffb3b3;font-size:13px;text-align:center;padding:6px;font-weight:700}
 .rgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;margin-top:10px}
 .rthumb{position:relative;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#0a0f19;aspect-ratio:1}
@@ -175,6 +176,7 @@ let S={customers:[],cheques:[],expenses:[]};
 let TOKEN=null,ME=null,USERS=[],BRANCHES=[],RECEIPTS=[],LASTSYNC=null,OFFLINE=false;
 const PUSHED={customers:{},cheques:{},expenses:{}};
 let ALLC=null,flushing=false,needFlush=false,retryTimer=null,pollTimer=null;
+let NETMSG=null,NODATA=false,SAFE=false;
 
 async function rpc(fn,args){
   const r=await fetch(SUPA.url+'/rest/v1/rpc/'+fn,{method:'POST',headers:{'apikey':SUPA.key,'Authorization':'Bearer '+SUPA.key,'Content-Type':'application/json'},body:JSON.stringify(args||{})});
@@ -183,12 +185,29 @@ async function rpc(fn,args){
   return j;
 }
 const isAuthErr=e=>!!e&&(e.status===403||e.status===401)&&/الجلسة|auth|JWT|token/i.test(String(e.message||''));
-function setNet(ok){
+function netMsgFor(e){
+  if(!e||!e.status||e.status>=500)return 'مش قادرين نوصل لقاعدة البيانات دلوقتي. بياناتك اللي على الجهاز زي ما هي، ومفيش حاجة اتمسحت ولا اتغيرت. لو المشكلة كملت، ممكن يكون المشروع متوقف (Paused) ومحتاج يتعمله Resume من لوحة Supabase.';
+  return 'السيرفر مش راضي يرد دلوقتي ('+e.status+'). بياناتك محفوظة ومفيش حاجة اتمسحت.';
+}
+function setNet(ok,detail){
   OFFLINE=!ok;
   let b=document.getElementById('offbar');
-  if(ok){if(b)b.remove();return}
-  if(!b){b=document.createElement('div');b.id='offbar';b.className='offbar';b.textContent='مفيش اتصال بالإنترنت. استنى لما يرجع قبل ما تعدّل عشان شغلك ميتوهش.';document.body.appendChild(b)}
+  if(ok){if(b)b.remove();NETMSG=null;return}
+  const msg=detail||netMsgFor(null);
+  if(!b){b=document.createElement('div');b.id='offbar';b.className='offbar';document.body.appendChild(b)}
+  if(b.textContent!==msg)b.textContent=msg;
 }
+function setStale(on){
+  let b=document.getElementById('stalebar');
+  if(!on){if(b)b.remove();return}
+  const when=LASTSYNC?(' آخر تحديث من السيرفر: '+new Date(LASTSYNC).toLocaleString('ar-EG')):'';
+  const msg='مش واصلنا بيانات السيرفر دلوقتي، فبتشوف آخر بيانات محفوظة على الجهاز. مش بنرفع ولا بنمسح أي حاجة لحد ما الاتصال يرجع.'+when;
+  if(!b){b=document.createElement('div');b.id='stalebar';b.className='offbar stale';b.style.top='auto';b.style.bottom='0';document.body.appendChild(b)}
+  if(b.textContent!==msg)b.textContent=msg;
+}
+const hasLocalData=()=>((S.customers||[]).length+(S.cheques||[]).length+(S.expenses||[]).length)>0;
+function noDataHtml(){return '<div class="authbox"><div class="card silver"><div class="lbl">مشكلة مؤقتة</div><div class="nm">مش قادرين نحمّل البيانات</div><div class="sub" style="margin-top:6px">قاعدة البيانات مش بترد دلوقتي، فمفيش بيانات ظاهرة. مفيش حاجة اتمسحت ومفيش حاجة اتغيرت. جرّب تاني بعد شوية، ولو المشكلة كملت يبقى المشروع ممكن يكون متوقف (Paused) ومحتاج Resume من لوحة Supabase.</div></div><div class="card"><button class="btn" id="ndRetry" style="width:100%">جرّب تاني</button></div></div>'}
+
 function save(){
   ALLC=null;
   try{localStorage.setItem(CACHE_KEY,JSON.stringify({customers:S.customers,cheques:S.cheques,expenses:S.expenses}))}catch(e){}
@@ -201,6 +220,7 @@ const SAVE_FN={customers:'inst_save_customer',cheques:'inst_save_cheque',expense
 const DEL_FN={customers:'inst_delete_customer',cheques:'inst_delete_cheque',expenses:'inst_delete_expense'};
 async function flush(){
   if(!TOKEN)return;
+  if(SAFE)return;
   if(flushing){needFlush=true;return}
   flushing=true;
   try{
@@ -224,7 +244,7 @@ async function flush(){
 }
 function applyLoad(d,full){
   ME=d.user||ME;USERS=d.users||[];BRANCHES=d.branches||[];
-  if(full){S={customers:[],cheques:[],expenses:[]};RECEIPTS=[];Object.keys(PUSHED).forEach(k=>PUSHED[k]={})}
+  if(full){const srvRows=(d.customers||[]).length+(d.cheques||[]).length+(d.expenses||[]).length;if(srvRows===0&&hasLocalData()){SAFE=true;setStale(true);return}SAFE=false;setStale(false);S={customers:[],cheques:[],expenses:[]};RECEIPTS=[];Object.keys(PUSHED).forEach(k=>PUSHED[k]={})}
   for(const col of ['customers','cheques','expenses']){
     for(const r of (d[col]||[])){
       const cur=(S[col]||[]).find(x=>x.id===r.id);
@@ -251,12 +271,13 @@ function startPoll(){
     try{
       const d=await rpc('inst_load',{p_token:TOKEN,p_since:LASTSYNC});
       const changed=(d.customers||[]).length+(d.cheques||[]).length+(d.expenses||[]).length+(d.receipts||[]).length+(d.users||[]).length>0;
-      if(changed){applyLoad(d,false);render()}
+      if(changed){applyLoad(d,false);NODATA=false;render()}else if(NODATA){NODATA=false;render()}
       setNet(true);
-    }catch(e){if(isAuthErr(e))doLogout('الجلسة انتهت، سجّل الدخول تاني')}
+    }catch(e){if(!isAuthErr(e)){setNet(false,netMsgFor(e));if(!hasLocalData()){NODATA=true;render()}}if(isAuthErr(e))doLogout('الجلسة انتهت، سجّل الدخول تاني')}
   },15000);
 }
 function doLogout(msg){
+  NODATA=false;SAFE=false;setStale(false);
   TOKEN=null;ME=null;localStorage.removeItem(TOK_KEY);clearInterval(pollTimer);
   const b=document.getElementById('offbar');if(b)b.remove();
   showAuth(msg||'');
@@ -548,7 +569,8 @@ async function enterApp(){
     applyLoad(d,true);updateMeChip();render();setNet(true);
   }catch(e){
     if(isAuthErr(e)){doLogout('الجلسة انتهت، سجّل الدخول تاني');return}
-    setNet(false);
+    setNet(false,netMsgFor(e));
+    if(!hasLocalData()){NODATA=true;render()}
   }
 }
 async function showAuth(msg){
@@ -556,7 +578,7 @@ async function showAuth(msg){
   const el=document.getElementById('app');
   el.innerHTML='<div class="empty">لحظة…</div>';
   let setup=false;
-  try{setup=!(await rpc('inst_status')).setup}catch(e){el.innerHTML='<div class="empty">مفيش اتصال بالإنترنت. جرّب تاني بعد شوية.</div>';return}
+  try{setup=!(await rpc('inst_status')).setup}catch(e){const nd=netMsgFor(e);el.innerHTML='<div class="authbox"><div class="card silver"><div class="lbl">مشكلة مؤقتة</div><div class="nm">مش قادرين نوصل للسيرفر</div><div class="sub" style="margin-top:6px">'+esc(nd)+'</div></div><div class="card"><button class="btn" id="aRetry" style="width:100%">جرّب تاني</button></div></div>';const rb2=document.getElementById('aRetry');if(rb2)rb2.onclick=()=>showAuth(msg||'');return;el.innerHTML='<div class="empty">مفيش اتصال بالإنترنت. جرّب تاني بعد شوية.</div>';return}
   if(setup){
     el.innerHTML=`<div class="authbox">
     <div class="card silver"><div class="lbl">أول مرة</div><div class="nm">حساب صاحب المعرض</div>
@@ -743,6 +765,7 @@ function migrateLocal(){
 const app=document.getElementById('app');
 function render(){
   if(!TOKEN)return;
+  if(NODATA){const a=document.getElementById('app');a.innerHTML=noDataHtml();const rb=document.getElementById('ndRetry');if(rb)rb.onclick=()=>{NODATA=false;enterApp()};const bb=document.getElementById('backBtn');if(bb)bb.style.display='none';return}
   const h=location.hash||'#/';let k='home',html;
   if(h.startsWith('#/customers')){k='cust';html=vCust()}
   else if(h.startsWith('#/customer/')){k='cust';html=vCustomer(h.split('/')[2])}
@@ -798,6 +821,7 @@ function bind(h){
 }
 document.getElementById('backBtn').onclick=()=>{location.hash='#/customers'};
 document.getElementById('meBtn').onclick=meMenu;
+window.addEventListener('online',()=>{if(TOKEN){NODATA=false;enterApp()}});
 window.addEventListener('hashchange',()=>{if(!TOKEN)return;render();window.scrollTo(0,0)});
 boot();
 </script>
