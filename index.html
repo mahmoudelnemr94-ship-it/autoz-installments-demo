@@ -637,11 +637,22 @@ function openDocPreview(o){
       if(nt)nt.textContent='الورقة: '+po.size+' '+(po.orient==='landscape'?'أفقي':'رأسي')+' · هامش '+po.margin+' مم · '+(po.fit?'في صفحة واحدة ('+Math.round(fz*100)+'%)':'نسبة '+po.scale+'%')+(po.bw?' · أبيض وأسود':'');
     }catch(e){}
   }
-  f.onload=applyPo;
+  f.onload=function(){
+    applyPo();
+    try{
+      f.contentDocument.body.addEventListener('input',function(){
+        if(editWarned)return;
+        editWarned=true;
+        if(pvP.disabled)return;
+        hint.style.background='#3a2f14';hint.style.color='#ffd479';hint.textContent=EDIT_WARN;
+      });
+    }catch(e){}
+  };
   f.srcdoc=page;
   setTimeout(applyPo,400);
   const pvP=bar.querySelector('#pvPrint');
-  let wasLocked=null;
+  let wasLocked=null,editWarned=false;
+  const EDIT_WARN='✎ التعديل ده للطباعة بس — مش بيتحفظ في بيانات العميل. عشان البيانات تتحفظ، اقفل المعاينة واستخدم «كمّل الناقص» أو «بيانات العميل».';
   function pvLock(){
     const iss=(typeof o.issues==='function')?o.issues():[];
     if(iss.length){
@@ -655,7 +666,8 @@ function openDocPreview(o){
       }
       wasLocked=false;
       pvP.disabled=false;pvP.style.opacity='1';pvP.style.cursor='pointer';
-      hint.style.background='#232323';hint.style.color='#aaa';hint.textContent=baseHint;
+      if(editWarned){hint.style.background='#3a2f14';hint.style.color='#ffd479';hint.textContent=EDIT_WARN;}
+      else{hint.style.background='#232323';hint.style.color='#aaa';hint.textContent=baseHint;}
     }
   }
   pvLock();const pvT=setInterval(pvLock,1000);
