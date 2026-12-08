@@ -554,7 +554,9 @@ function openDocPreview(o){
   ov.appendChild(bar);ov.appendChild(optRow);ov.appendChild(hint);ov.appendChild(wrap);
   document.body.appendChild(ov);
   const z=Math.min(1,Math.max(.34,(window.innerWidth-30)/800));
-  const page='<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><style>html{zoom:'+z+'} '+o.css+'</style></head><body contenteditable="true" spellcheck="false">'+o.body+'</body></html>';
+  let curBody=o.body;
+  function mkPage(b){return '<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><style>html{zoom:'+z+'} '+o.css+'</style></head><body contenteditable="true" spellcheck="false">'+b+'</body></html>'}
+  const page=mkPage(curBody);
   function applyPo(){
     try{
       const dd=f.contentDocument; if(!dd||!dd.documentElement)return;
@@ -569,13 +571,19 @@ function openDocPreview(o){
   f.srcdoc=page;
   setTimeout(applyPo,400);
   const pvP=bar.querySelector('#pvPrint');
+  let wasLocked=null;
   function pvLock(){
     const iss=(typeof o.issues==='function')?o.issues():[];
     if(iss.length){
+      wasLocked=true;
       pvP.disabled=true;pvP.style.opacity='.4';pvP.style.cursor='not-allowed';
       hint.style.background='#4a1414';hint.style.color='#ffc9c9';
       hint.textContent='🔒 الطباعة متقفلة لحد ما الأرقام تتطابق: '+iss.join(' · ')+' — الطريق: اقفل المعاينة واستعمل زرار «سجّل المقدم كدفعة» في نافذة الطباعة، أو عدّل بيانات العميل (السعر / المقدم / الأقساط). التعديل هنا في المعاينة للطباعة بس ومش بيغيّر بيانات العميل، فمش هيفتح القفل.';
     }else{
+      if(wasLocked===true&&typeof o.rebuild==='function'){
+        try{const nb=o.rebuild();if(nb){curBody=nb;f.srcdoc=mkPage(nb)}}catch(e){}
+      }
+      wasLocked=false;
       pvP.disabled=false;pvP.style.opacity='1';pvP.style.cursor='pointer';
       hint.style.background='#232323';hint.style.color='#aaa';hint.textContent=baseHint;
     }
@@ -592,7 +600,7 @@ function openDocPreview(o){
   };
   bar.querySelector('#pvReset').onclick=function(){
     o.keep(null);
-    f.srcdoc=page;
+    f.srcdoc=mkPage(o.body);
     toast('رجعت للنسخة الأصلية');
   };
   bar.querySelector('#pvClose').onclick=function(){clearInterval(pvT);ov.remove()};
@@ -1068,11 +1076,11 @@ function papersModal(c){
   function lockUI(){
     const iss=paperIssues(c);
     if(!iss.length){
-      pkGo.disabled=false;pkGo.style.opacity='1';pkGo.style.cursor='pointer';
+      pkGo.disabled=false;pkGo.style.opacity='1';pkGo.style.cursor='pointer';pkGo.textContent='طباعة';
       pkIss.style.color='var(--ok)';pkIss.textContent='✓ الأرقام متطابقة — الطباعة مفتوحة.';
       return;
     }
-    pkGo.disabled=true;pkGo.style.opacity='.4';pkGo.style.cursor='not-allowed';
+    pkGo.disabled=true;pkGo.style.opacity='.4';pkGo.style.cursor='not-allowed';pkGo.textContent='🔒 طباعة مقفولة';
     pkIss.style.color='var(--bad)';
     pkIss.textContent='🔒 الطباعة متقفلة لحد ما الأرقام تتطابق: '+iss.join(' · ')+' — الطريق: الزرار الأحمر تحت (بيسجل المقدم كدفعة)، أو عدّل بيانات العميل (السعر / المقدم / الأقساط). التعديل في «معاينة وتعديل» للطباعة بس ومش بيغيّر بيانات العميل، فمش هيفتح القفل.';
   }
@@ -1091,6 +1099,12 @@ function papersModal(c){
     const key=c.id+':papers:'+(w.biaa?'1':'0')+(w.iqrar?'1':'0')+(w.aqd?'1':'0');
     openDocPreview({title:'معاينة الأوراق — '+cname(c),css:DOC_CSS,warn:paperIssues(c),issues:function(){return paperIssues(c)},
       body:PAPER_EDITS[key]||parts.join(''),
+      rebuild:function(){
+        const w2={biaa:d.querySelector('#pk1').checked,iqrar:d.querySelector('#pk2').checked,aqd:d.querySelector('#pk3').checked};
+        const pp=[];if(w2.biaa)pp.push(docBiaa(c));if(w2.iqrar)pp.push(docIqrar(c));if(w2.aqd)pp.push(docAqd(c));
+        delete PAPER_EDITS[key];
+        return pp.join('');
+      },
       keep:function(b){if(b===null)delete PAPER_EDITS[key];else PAPER_EDITS[key]=b}});
     clearInterval(lkD);d.remove();
   };
