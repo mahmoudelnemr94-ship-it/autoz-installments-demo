@@ -347,6 +347,143 @@ function clearDueOv(c){
   if(!confirm('هيتم إلغاء كل التواريخ المتغيّرة ويرجع الجدول على يوم التحصيل الحالي. الدفعات المسجلة مش هتتغير. نكمل؟'))return;
   delete c.dueOverrides;save();render();toast('التواريخ رجعت زي الجدول الأصلي')
 }
+/* ============================================================
+   الكمبيالات — نموذج مسودة
+   ضع نص الكمبيالة الرسمي هنا بدل النص اللي تحت، بالضبط زي الورقة.
+   المتغيّرات المتاحة: {{name}} {{address}} {{guarantor}} {{amount_fig}}
+   {{amount_words}} {{due}} {{car}} {{year}} {{branch}} {{no}}
+   ============================================================ */
+const NOTE_LOGO_URL='';
+const NOTE_COMPANY='الزيات موتورز لتجارة السيارات';
+const NOTE_DRAFT_LABEL='مسودة — النص النهائي هيتبدل بنص النموذج الرسمي';
+const NOTE_BODY='أقر أنا / {{name}} المقيم في / {{address}} بأن عليّ لصالح السيد / '+NOTE_COMPANY+' مبلغاً وقدره {{amount_fig}} جنيهاً مصرياً ({{amount_words}}) وذلك عن قيمة سيارة {{car}} موديل {{year}}، وأتعهد بسداد هذا المبلغ في تاريخ {{due}}، وقد حُرّرت هذه الكمبيالة لصالحه وألتزم بسدادها عند حلول الأجل، وذلك بضمان / {{guarantor}}، وتحت مسئوليتي الشخصية.';
+const AR_ONES=['','واحد','اثنان','ثلاثة','أربعة','خمسة','ستة','سبعة','ثمانية','تسعة'];
+const AR_TEENS=['عشرة','أحد عشر','اثنا عشر','ثلاثة عشر','أربعة عشر','خمسة عشر','ستة عشر','سبعة عشر','ثمانية عشر','تسعة عشر'];
+const AR_TENS=['','عشرة','عشرون','ثلاثون','أربعون','خمسون','ستون','سبعون','ثمانون','تسعون'];
+const AR_HUND=['','مائة','مائتان','ثلاثمائة','أربعمائة','خمسمائة','ستمائة','سبعمائة','ثمانمائة','تسعمائة'];
+function arHundreds(n){
+  n=Math.floor(n);if(!n)return '';
+  const h=Math.floor(n/100),r=n%100,o=[];
+  if(h)o.push(AR_HUND[h]);
+  if(r){if(r<10)o.push(AR_ONES[r]);else if(r<20)o.push(AR_TEENS[r-10]);else{const t=Math.floor(r/10),u=r%10;o.push(u?(AR_ONES[u]+' و'+AR_TENS[t]):AR_TENS[t])}}
+  return o.join(' و')
+}
+function tafqeet(num){
+  const v=Math.round(Number(num||0)*100)/100;
+  let egp=Math.floor(v),pi=Math.round((v-egp)*100);
+  if(pi===100){egp++;pi=0}
+  const groups=[[1e9,'مليار','ملياران','مليارات','ملياراً'],[1e6,'مليون','مليونان','ملايين','مليوناً'],[1e3,'ألف','ألفان','آلاف','ألفاً']];
+  const parts=[];let rest=egp;
+  groups.forEach(function(g){const n=Math.floor(rest/g[0]);rest=rest%g[0];if(n>0){if(n===1)parts.push(g[1]);else if(n===2)parts.push(g[2]);else if(n<=10)parts.push(arHundreds(n)+' '+g[3]);else parts.push(arHundreds(n)+' '+g[4])}});
+  if(rest>0)parts.push(arHundreds(rest));
+  let txt=(parts.length?parts.join(' و'):'صفر')+' جنيهاً مصرياً';
+  if(pi>0)txt+=' و'+arHundreds(pi)+' قرشاً';
+  return txt
+}
+const NOTE_CSS='*{box-sizing:border-box}body{margin:0;font-family:Tahoma,Arial,sans-serif;direction:rtl;color:#111;background:#fff}'+
+  '.note{width:148mm;height:210mm;padding:9mm 8mm;display:flex;flex-direction:column;background:#fff;position:relative;overflow:hidden}'+
+  '.nt-head{text-align:center;border-bottom:2px solid #111;padding-bottom:6px}'+
+  '.nt-logo{max-height:16mm;margin:0 auto 4px;display:block}'+
+  '.nt-co{font-size:17px;font-weight:800;letter-spacing:.2px}'+
+  '.nt-sub{font-size:9px;color:#555;margin-top:2px}'+
+  '.nt-meta{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;font-size:11px;margin:8px 0 4px}'+
+  '.nt-meta span{color:#444}'+
+  '.nt-title{text-align:center;font-size:20px;font-weight:800;letter-spacing:2px;margin:6px 0 8px;border:1px solid #111;border-radius:4px;padding:3px 0}'+
+  '.nt-body{font-size:12.5px;line-height:2.1;text-align:justify;flex:1}'+
+  '.nt-sign{display:flex;justify-content:space-between;gap:8px;font-size:11px;margin-top:10px}'+
+  '.nt-sign div{flex:1;border-top:1px solid #111;padding-top:4px;text-align:center}'+
+  '.nt-draft{position:absolute;bottom:3mm;left:0;right:0;text-align:center;font-size:8px;color:#999}'+
+  '.sheet1 .note{page-break-after:always}'+
+  '.sheet2{display:flex;flex-wrap:wrap;width:297mm}'+
+  '.sheet2 .note{border-left:1px dashed #bbb}'+
+  '.sheet2 .note:nth-child(2n){page-break-after:always;border-left:0}';
+function noteFill(t,c,n){
+  const i=info(c);
+  const map={'{{name}}':cname(c),'{{address}}':(c.address||'—'),'{{guarantor}}':(c.guarantor||'—'),
+    '{{amount_fig}}':fmt(n.amount),'{{amount_words}}':tafqeet(n.amount),'{{due}}':fmtD(n.due),
+    '{{car}}':((c.vehicle&&c.vehicle.model)||'—'),'{{year}}':((c.vehicle&&c.vehicle.year)||'—'),
+    '{{branch}}':(c.branch||'—'),'{{no}}':String(n.no)};
+  let out=t;Object.keys(map).forEach(function(k){out=out.split(k).join(esc(String(map[k])))});
+  return out
+}
+function noteHtml(c,n){
+  const i=info(c);
+  return '<div class="note"><div class="nt-head">'+(NOTE_LOGO_URL?'<img class="nt-logo" src="'+esc(NOTE_LOGO_URL)+'">':'')+
+    '<div class="nt-co">'+esc(NOTE_COMPANY)+'</div><div class="nt-sub">فرع '+esc(c.branch||'—')+'</div></div>'+
+    '<div class="nt-meta"><div><span>رقم:</span> <b>'+n.no+'</b></div><div><span>التاريخ:</span> <b>'+fmtD(n.at)+'</b></div>'+
+    '<div><span>المبلغ:</span> <b>'+fmt(n.amount)+' ج.م</b></div><div><span>الواصل:</span> <b>'+fmt(i.paid)+' ج.م</b></div></div>'+
+    '<div class="nt-title">كمبيالة</div>'+
+    '<div class="nt-body">'+noteFill(NOTE_BODY,c,n)+'</div>'+
+    '<div class="nt-sign"><div>المحرر / '+esc(cname(c))+'</div><div>شاهد أول</div><div>شاهد ثاني</div></div>'+
+    '<div class="nt-draft">'+esc(NOTE_DRAFT_LABEL)+'</div></div>'
+}
+function noteDocHtml(c,notes,mode){
+  const page=(mode==='a4'?'@page{size:A4 landscape;margin:0}':'@page{size:A5 portrait;margin:0}');
+  return '<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>كمبيالة '+esc(cname(c))+'</title><style>'+page+NOTE_CSS+'</style></head><body class="'+(mode==='a4'?'sheet2':'sheet1')+'">'+notes.map(function(n){return noteHtml(c,n)}).join('')+'</body></html>'
+}
+function printNotes(c,notes,mode){
+  if(!notes||!notes.length)return;
+  const old=document.getElementById('printFrame');if(old)old.remove();
+  const f=document.createElement('iframe');f.id='printFrame';
+  f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+  document.body.appendChild(f);
+  const d=f.contentWindow.document;d.open();d.write(noteDocHtml(c,notes,mode));d.close();
+  setTimeout(function(){try{f.contentWindow.focus();f.contentWindow.print()}catch(e){toast('المتصفح منع الطباعة. جرّب من Chrome.')}},500)
+}
+function notesCard(c){
+  const ns=(c.notes||[]);
+  const rows=ns.length?ns.map(function(n){return '<div class="pv row"><div><b>كمبيالة رقم '+n.no+'</b><div class="sub">'+fmt(n.amount)+' ج.م · '+fmtD(n.due)+' · '+(n.kind==='total'?'إجمالي':'قسط '+(n.n||''))+'</div></div><div><button class="link" data-np="'+esc(n.id)+'">طباعة</button></div></div>'}).join(''):'<div class="sub">مفيش كمبيالات متحررة للعميل ده.</div>';
+  return '<div class="card"><div class="row"><b>الكمبيالات</b><button class="btn2" id="mkNotes">+ كمبيالات</button></div>'+
+    '<div class="sub" style="margin-top:6px">النموذج الحالي مسودة لحد ما يوصل نص الكمبيالة الرسمي.</div>'+rows+'</div>'
+}
+function printNotesModal(c,notes){
+  const d=modal('<h3>طباعة '+notes.length+' كمبيالة</h3><div class="sub">'+notes.map(function(n){return 'رقم '+n.no+' · '+fmt(n.amount)+' ج.م'}).join('<br>')+'</div>'+
+    '<label class="f" style="margin-top:10px">مقاس الورق</label>'+
+    '<select class="in sm" id="prMode"><option value="a5">A5 — ورقة لكل كمبيالة</option><option value="a4">A4 — اتنين على الورقة</option></select>'+
+    '<div class="row" style="gap:8px;margin-top:10px"><button class="btn" id="prGo" style="flex:2">طباعة</button><button class="btn2" id="prNo" style="flex:1">إغلاق</button></div>');
+  d.querySelector('#prNo').onclick=function(){d.remove()};
+  d.querySelector('#prGo').onclick=function(){printNotes(c,notes,d.querySelector('#prMode').value)}
+}
+function makeNotesModal(c){
+  if(!can('customers','view'))return deny();
+  const i=info(c);
+  const d=modal('<h3>كمبيالات '+esc(cname(c))+'</h3>'+
+    '<div class="sub">النموذج مسودة لحد ما يوصل نص الكمبيالة الرسمي من صاحب المعرض.</div>'+
+    '<label class="f" style="margin-top:10px">نوع الكمبيالة</label>'+
+    '<select class="in sm" id="ntKind"><option value="inst">كمبيالة لكل قسط</option><option value="total">كمبيالة واحدة بالإجمالي المتبقي</option></select>'+
+    '<label class="f">الأقساط</label>'+
+    '<select class="in sm" id="ntScope"><option value="unpaid">اللي عليها باقي بس</option><option value="all">كل الأقساط</option></select>'+
+    '<div class="sub" id="ntInfo" style="margin-top:10px"></div>'+
+    '<div class="err" id="ntErr"></div>'+
+    '<div class="row" style="gap:8px;margin-top:10px"><button class="btn" id="ntGo" style="flex:2">إنشاء</button><button class="btn2" id="ntNo" style="flex:1">إلغاء</button></div>');
+  function build(){
+    const kind=d.querySelector('#ntKind').value,scope=d.querySelector('#ntScope').value;
+    let list=i.items.filter(function(x){return x.n>0&&(scope==='all'||x.rem>0)});
+    if(kind==='total'){
+      const rem=list.reduce(function(a,x){return a+x.rem},0);
+      const first=list[0];
+      list=first?[{n:null,amount:rem,due:first.date,kind:'total'}]:[];
+    }else{
+      list=list.map(function(x){return {n:x.n,amount:x.amount,due:x.date,kind:'inst'}});
+    }
+    const total=list.reduce(function(a,x){return a+x.amount},0);
+    d.querySelector('#ntInfo').innerHTML=list.length?('هيتحرر '+list.length+' كمبيالة بإجمالي '+fmt(total)+' ج.م. الأرقام بتتسلسل على فرع '+esc(c.branch||'—')+'.'):'مفيش أقساط مطابقة للاختيار ده.';
+    return list
+  }
+  d.querySelector('#ntKind').onchange=build;d.querySelector('#ntScope').onchange=build;build();
+  d.querySelector('#ntNo').onclick=function(){d.remove()};
+  d.querySelector('#ntGo').onclick=async function(){
+    const list=build();if(!list.length)return;
+    const btn=d.querySelector('#ntGo');btn.disabled=true;btn.textContent='بيتحرر…';
+    try{
+      const r=await rpc('inst_next_note_no',{p_token:TOKEN,p_branch:c.branch||'',p_count:list.length});
+      const at=todayISO();
+      const notes=list.map(function(x,idx){return {id:'nt'+Date.now().toString(36)+idx,no:r.from+idx,kind:x.kind,n:x.n,amount:x.amount,due:x.due,at:at,by:(ME&&ME.name)||''}});
+      c.notes=(c.notes||[]).concat(notes);save();d.remove();render();
+      printNotesModal(c,notes);
+    }catch(e){d.querySelector('#ntErr').textContent=e.message;btn.disabled=false;btn.textContent='إنشاء'}
+  }
+}
 function schedule(c){
   const y=parse(c.firstDue).getFullYear(),m=parse(c.firstDue).getMonth();
   const items=[{n:0,label:'المقدم',date:c.downDate,amount:c.down}];
@@ -514,6 +651,7 @@ function vCustomer(id){
    <div class="bar"><i style="width:${pct}%"></i></div><div class="sub" style="margin-top:6px">سدد ${pct}% من السعر</div>
    ${i.overdue>0?`<div class="num" style="font-size:24px;color:var(--bad);margin-top:8px">متأخر ${fmt(i.overdue)} ج.م · ${i.daysLate} يوم</div><a class="btn2 wa-rem" target="_blank" rel="noopener" href="${waRemind(c,i)}" style="display:block;text-align:center;margin-top:10px;text-decoration:none;color:inherit">ذكّره على واتساب</a><div class="sub" style="margin-top:4px">الرقم تجريبي، الرسالة بتتفتح جاهزة قبل ما تتبعت.</div>`:''}</div>
   ${receiptsBlock(c)}
+  ${notesCard(c)}
   <h2>جدول الأقساط</h2><div class="card" style="padding:6px 12px"><table class="sched">${rows}</table>
    <div class="row" style="padding-top:10px;border-top:1px solid var(--line);margin-top:4px"><span class="lbl">مجموع الجدول</span><b>${fmt(i.items.reduce((s,x)=>s+x.amount,0))}</b></div></div>
   <h2>الدفعات المسجلة</h2><div class="card">${pays.map(p=>`<div class="pv row"><div><b>${fmt(p.amount)} ج.م</b><div class="sub">${fmtD(p.date)}${p.note?' · '+esc(p.note):''}</div></div><div><button class="link" data-rc="${p.id}">إيصال</button> <button class="link" data-del="${p.id}">حذف</button></div></div>`).join('')}</div>
@@ -901,6 +1039,8 @@ function bind(h){
     const qi=$('#q');qi.oninput=()=>{q=qi.value.trim();pageN=60;$('#list').innerHTML=custListHtml();const m=$('#moreCust');if(m)m.onclick=()=>{pageN+=60;render()}};
   }else if(h.startsWith('#/customer/')){
     const c=S.customers.find(x=>x.id===h.split('/')[2]);const pb=$('#payBtn');if(pb)pb.onclick=()=>payModal(c);
+    const mkn=$('#mkNotes');if(mkn)mkn.onclick=()=>makeNotesModal(c);
+    $$('[data-np]').forEach(b=>b.onclick=()=>{const n=(c.notes||[]).find(x=>x.id===b.dataset.np);if(n)printNotesModal(c,[n])});
     const ddb=$('#dueDayBtn');if(ddb)ddb.onclick=()=>dueDayModal(c);
     const drs=$('#dueReset');if(drs)drs.onclick=()=>clearDueOv(c);
     $$('[data-due]').forEach(b=>b.onclick=()=>dueDateModal(c,Number(b.dataset.due)));
