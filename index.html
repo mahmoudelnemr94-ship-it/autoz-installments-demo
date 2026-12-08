@@ -766,7 +766,7 @@ const DOC_CSS='*{box-sizing:border-box}@page{size:A4 portrait;margin:0}body{marg
  '.sig{display:flex;justify-content:space-between;gap:10px;margin-top:16px;font-size:10.5px}'+
  '.sig>div{flex:1;text-align:center}'+
  '.sig .l{border-top:1px dotted #000;margin-top:26px;padding-top:2px}'+
- '.notary{margin-top:14px;border-top:1.2px solid #000;padding-top:6px;text-align:center;font-size:10.5px;line-height:2}'+
+ '.notary{margin-top:9px;border-top:1.2px solid #000;padding-top:5px;text-align:center;font-size:10px;line-height:1.65}'+
  '.notary .b{font-weight:800}'+
  '.notary .r{display:flex;justify-content:space-between;gap:10px;text-align:right;margin-top:4px}';
 function docVals(c){
@@ -855,11 +855,7 @@ const DOC_AQD='<div class="dtitle">عقد بيع سيارة</div>'+
  '<div class="p">ثانياً: وذلك نظير ثمن وقدره : <span class="fl">{{price}}</span> جنيهاً مصرياً ({{priceWords}})</div>'+
  '<div class="p">{{cls3}}</div><div class="p">{{cls4}}</div><div class="p">{{cls5}}</div><div class="p">{{cls6}}</div><div class="p">{{cls7}}</div>'+
  '<div class="sig"><div><b>البائع طرف أول</b><div class="l"></div></div><div><b>المشتري طرف ثان</b><div class="l"></div></div></div>'+
- '<div class="notary"><div class="b">مصلحة الشهر العقاري والتوثيق</div><div>مكتب توثيق ..............................................</div>'+
- '<div class="b">محضر التصديق رقم ................. سنة ................. ٢٠٠</div>'+
- '<div>أنه في يوم ........................... الموافق &nbsp;&nbsp;&nbsp;/&nbsp;&nbsp;&nbsp;/&nbsp;٢٠٠ قد تم التوقيع على هذا العقد .</div>'+
- '<div>من السيد / .....................................................................</div>'+
- '<div class="r"><span>سامعان / ........................................</span><span>الموثق بالكاتب العدل / ........................................</span></div></div>';
+ '<div class="notary"><div class="b">مصلحة الشهر العقاري والتوثيق</div><div>مكتب توثيق ..............................................</div><div class="b">محضر التصديق رقم ................. سنة ................. ٢٠٠</div><div>أنه في يوم ........................... الموافق ........................... سنة ٢٠٠ قد تم التوقيع على هذا العقد</div><div>من السيد / .....................................................................</div><div>أمامنا نحن / .....................................................................</div><div>الموثق بالكتاب المذكور / ........................................</div></div>';
 function docBiaa(c){return '<div class="doc">'+docHead()+docFill(DOC_BIA,docVals(c))+'</div>'}
 function docIqrar(c){
   const v=docVals(c);v.iq1=DOC_IQ_PAR1;v.iq2=DOC_IQ_PAR2;v.iq3=DOC_IQ_PAR3;
