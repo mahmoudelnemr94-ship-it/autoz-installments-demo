@@ -137,7 +137,7 @@ const daysBetween=(a,b)=>Math.round((parse(b)-parse(a))/864e5);
 const addMonths=(y,m,k,day)=>{const t=y*12+m+k;return (Math.floor(t/12))+'-'+pad(t%12+1)+'-'+pad(day)};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const normQ=s=>String(s??'').replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/[\u064B-\u0652\u0670\u0640]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
-const hit=c=>{const w=normQ(q).split(' ');const hay=normQ([c.name,c.vehicle.model,c.phone,c.guarantor,c.vin,c.engine].join(' '));return w.every(t=>hay.includes(t))};
+const hit=c=>{const w=normQ(q).split(' ');const hay=normQ([c.name,c.vehicle.model,c.phone,c.guarantor,c.vin,c.engine,c.plate,c.fileNo,c.pageNo].join(' '));return w.every(t=>hay.includes(t))};
 const toNum=s=>{const m={'٠':0,'١':1,'٢':2,'٣':3,'٤':4,'٥':5,'٦':6,'٧':7,'٨':8,'٩':9};return Number(String(s).replace(/[٠-٩]/g,c=>m[c]).replace(/[,٬\s]/g,'').replace('٫','.'))};
 const waNum=p=>{p=String(p).replace(/\D/g,'');return p.startsWith('0')?'2'+p:p};
 const waRemind=(c,i)=>'https://wa.me/'+waNum(c.phone)+'?text='+encodeURIComponent('السلام عليكم يا '+c.name+'، تذكير ودي: عليك '+i.lateCount+' '+(i.lateCount>2?'أقساط':(i.lateCount==2?'قسطين':'قسط'))+' متأخرة بإجمالي '+fmt(i.overdue)+' جنيه على '+c.vehicle.model+'. ياريت نتواصل لتسوية الدفعة. شكرًا.');
@@ -800,7 +800,7 @@ function custCard(c,i){
   const [lb,cl]=stBadge[i.status];
   const nxt=i.status==='done'?'—':(i.status==='late'?fmtDS(i.items.find(x=>x.date<todayISO()&&x.rem>0).date):fmtD(i.nextItem.date));
   return `<a class="item" href="#/customer/${c.id}">
-  <div class="row"><div><div class="nm">${esc(cname(c))}</div><div class="veh">${esc(c.vehicle.model)} ${c.vehicle.year}</div>${c.blocked?'<span class="badge b-bad" style="margin-top:6px">محظور</span>':''}${c.note?`<div class="sub" style="margin-top:4px;color:var(--warn)">${esc(c.note)}</div>`:''}</div><span class="badge ${cl}">${lb}</span></div>
+  <div class="row"><div><div class="nm">${esc(cname(c))}</div><div class="veh">${esc(c.vehicle.model)} ${c.vehicle.year}</div>${(c.fileNo||c.pageNo)?`<div class="sub" style="margin-top:2px">${c.fileNo?'ملف '+esc(c.fileNo):''}${c.fileNo&&c.pageNo?' · ':''}${c.pageNo?'صفحة '+esc(c.pageNo):''}</div>`:''}${c.blocked?'<span class="badge b-bad" style="margin-top:6px">محظور</span>':''}${c.note?`<div class="sub" style="margin-top:4px;color:var(--warn)">${esc(c.note)}</div>`:''}</div><span class="badge ${cl}">${lb}</span></div>
   <div class="kv"><div><span>السعر الكلي</span><b>${fmt(i.total)}</b></div><div><span>المدفوع</span><b>${fmt(i.paid)}</b></div>
   <div><span>المتبقي</span><b>${fmt(i.remaining)}</b></div><div><span>${i.status==='late'?'متأخر من':'القسط الجاي'}</span><b>${nxt}</b></div></div></a>`;
 }
@@ -868,7 +868,7 @@ function vCust(){
   const A=all();const cnt=k=>A.filter(x=>isFlt(x,k)&&(bf==='all'||x.c.branch===bf)).length;
   const bchips=isAdmin()&&BRANCHES.length>1?`<div class="chips">${[['all','كل الفروع'],...BRANCHES.map(b=>[b,b])].map(([k,l])=>`<span class="chip ${bf===k?'on':''}" data-bf="${esc(k)}">${esc(l)}</span>`).join('')}</div>`:'';
   return `<div class="row" style="margin-bottom:10px"><h2 style="margin:0">العملاء (${A.length})</h2><button class="btn2" id="newCust">+ عميل جديد</button></div>
-  <input class="search" id="q" placeholder="ابحث بالاسم أو الموبايل أو العربية أو رقم الشاسيه" value="${esc(q)}">
+  <input class="search" id="q" placeholder="ابحث بالاسم أو الموبايل أو العربية أو رقم الشاسيه أو رقم الملف" value="${esc(q)}">
   ${bchips}
   <div class="chips">${[['all','الكل'],['late','متأخر'],['ok','منتظم'],['done','خلص'],['blocked','محظور']].map(([k,l])=>`<span class="chip ${flt===k?'on':''}" data-f="${k}">${l} (${cnt(k)})</span>`).join('')}</div>
   <div id="list">${custListHtml()}</div>`;
@@ -964,6 +964,8 @@ async function uploadIdPhotos(c,files,kind){
   toast(r.failed?(r.done+' اترفعوا و'+r.failed+' فشلوا'):('اترفع '+r.done+' صورة'));
 }
 const ED_FIELDS=[
+  {k:'fileNo',id:'edFileNo',label:'رقم الملف'},
+  {k:'pageNo',id:'edPageNo',label:'رقم الصفحة'},
   {k:'vin',id:'edVin',label:'رقم الشاسيه (VIN)',ltr:1},
   {k:'engine',id:'edEng',label:'رقم الماتور',ltr:1},
   {k:'supplier',id:'edSup',label:'المورد'},
@@ -1288,7 +1290,7 @@ function vCustomer(id){
     return `<tr><td>${it.label}</td><td>${dcell}</td><td class="a">${fmt(it.amount)}</td><td>${tag}</td></tr>`}).join('');
   const pays=c.payments.slice().sort((a,b)=>b.date.localeCompare(a.date));
   return `<div class="card"><div class="row"><div><div class="nm" style="font-size:22px">${esc(cname(c))}</div><div class="veh">${esc(c.branch)}</div></div><span class="badge ${cl}">${lb}</span></div>
-   <div class="kv"><div><span>الموبايل</span><b dir="ltr" style="text-align:right"><a href="tel:${esc(c.phone)}" style="color:var(--silver);text-decoration:none">${esc(c.phone)}</a></b></div><div><span>الضامن</span><b style="font-size:16px">${esc(dOr(c.guarantor))}</b>${c.guarPhone?`<div class="sub" dir="ltr" style="text-align:right">${esc(c.guarPhone)}</div>`:''}</div></div></div>
+   <div class="kv"><div><span>الموبايل</span><b dir="ltr" style="text-align:right"><a href="tel:${esc(c.phone)}" style="color:var(--silver);text-decoration:none">${esc(c.phone)}</a></b></div><div><span>الضامن</span><b style="font-size:16px">${esc(dOr(c.guarantor))}</b>${c.guarPhone?`<div class="sub" dir="ltr" style="text-align:right">${esc(c.guarPhone)}</div>`:''}</div><div><span>رقم الملف</span><b>${esc(dOr(c.fileNo))}</b></div><div><span>رقم الصفحة</span><b>${esc(dOr(c.pageNo))}</b></div></div></div>
   ${(()=>{const mf=missingFields(c);if(!mf.length)return '';
     return '<div class="card" style="border-color:var(--warn)"><div class="row"><b style="color:var(--warn)">ناقص في بيانات الأوراق: '+mf.length+' خانة</b>'+
       (can('customers','edit')?'<button class="btn2" id="missBtn" style="border-color:var(--warn);color:var(--warn)">كمّل الناقص</button>':'')+
