@@ -440,6 +440,21 @@ function noteDocHtml(c,notes,mode){
    الورقة بتتعرض زي ما هتتطبع، أي خانة تتعدل على الشاشة، والطباعة بتطلع بنفس اللي شايفه.
    التعديل بيتحفظ في الذاكرة للطبعة الجاية بس — مش بيلمس بيانات العميل. */
 const PAPER_EDITS={};
+function needsDown(c){
+  const down=Number(c.down||0);
+  if(!(down>0))return false;
+  return !(c.payments||[]).some(function(p){return String(p.note||'')==='مقدم'});
+}
+function paperIssues(c){
+  const i=info(c),out=[];
+  const price=Number(c.price||0),down=Number(c.down||0),monthly=Number(c.monthly||0),months=Number(c.months||0);
+  const pays=(c.payments||[]);
+  const downPaid=pays.filter(function(p){return String(p.note||'')==='مقدم'}).reduce(function(s,p){return s+Number(p.amount||0)},0);
+  if(down>0&&Math.abs(downPaid-down)>0.5)out.push('المقدم في الملف '+fmt(down)+' ج.م، والمسجل في الدفعات '+fmt(downPaid)+' ج.م');
+  if(price>0&&months>0&&Math.abs((down+monthly*months)-price)>1)out.push('السعر '+fmt(price)+' ج.م، لكن المقدم + الأقساط = '+fmt(down+monthly*months)+' ج.م');
+  if(price>0&&Math.abs((i.paid+i.remaining)-price)>0.5)out.push('المدفوع + المتبقي = '+fmt(i.paid+i.remaining)+' ج.م، والسعر '+fmt(price)+' ج.م');
+  return out;
+}
 function printHtml(html){
   const old=document.getElementById('printFrame');if(old)old.remove();
   const f=document.createElement('iframe');f.id='printFrame';
@@ -461,6 +476,7 @@ function openDocPreview(o){
   const hint=document.createElement('div');
   hint.style.cssText='padding:6px 10px;background:#232323;color:#aaa;font-size:12px;line-height:1.6';
   hint.textContent='دوس على أي خانة في الورقة وعدّلها — اللي بتشوفه هو اللي بيتطبع. التعديل ده للطباعة بس ومش بيغيّر بيانات العميل.';
+  if(o.warn&&o.warn.length){hint.style.background='#4a1414';hint.style.color='#ffc9c9';hint.textContent='⚠ الأرقام مش متطابقة: '+o.warn.join(' · ')+' — راجعها قبل الطباعة.';}
   const wrap=document.createElement('div');
   wrap.style.cssText='flex:1;overflow:auto;background:#333';
   const f=document.createElement('iframe');
@@ -939,14 +955,22 @@ function papersModal(c){
     '<label class="chk"><input type="checkbox" id="pk2" checked><span>إقرار استلام سيارة</span></label>'+
     '<label class="chk"><input type="checkbox" id="pk3" checked><span>عقد بيع سيارة</span></label>'+
     (miss.length?'<div class="sub" style="margin-top:10px;color:var(--warn)">ناقص في بيانات العميل: '+esc(miss.join(' · '))+' — الخانات دي هتطلع فاضية.</div>':'')+
+    (paperIssues(c).length?'<div class="sub" style="margin-top:8px;color:var(--bad);font-weight:700">⚠ الأرقام مش متطابقة: '+esc(paperIssues(c).join(' · '))+'</div>':'')+
+    (needsDown(c)?'<button class="btn2" id="pkDown" style="margin-top:8px;width:100%;border-color:var(--bad);color:var(--bad)">سجّل المقدم '+fmt(Number(c.down||0))+' ج.م كدفعة في سجل العميل</button>':'')+
     '<div class="row" style="gap:8px;margin-top:12px"><button class="btn" id="pkGo" style="flex:2">طباعة</button><button class="btn2" id="pkPrev" style="flex:1.6">معاينة وتعديل</button><button class="btn2" id="pkNo" style="flex:1">إلغاء</button></div>');
   d.querySelector('#pkNo').onclick=function(){d.remove()};
+  const pkD=d.querySelector('#pkDown');
+  if(pkD)pkD.onclick=function(){
+    c.payments=c.payments||[];
+    c.payments.push({id:nid(),amount:Number(c.down||0),date:c.downDate||todayISO(),note:'مقدم'});
+    save();d.remove();render();toast('اتسجل المقدم كدفعة ✔ — افتح الطباعة تاني');
+  };
   d.querySelector('#pkPrev').onclick=function(){
     const w={biaa:d.querySelector('#pk1').checked,iqrar:d.querySelector('#pk2').checked,aqd:d.querySelector('#pk3').checked};
     const parts=[];if(w.biaa)parts.push(docBiaa(c));if(w.iqrar)parts.push(docIqrar(c));if(w.aqd)parts.push(docAqd(c));
     if(!parts.length){toast('اختار ورقة واحدة على الأقل');return}
     const key=c.id+':papers:'+(w.biaa?'1':'0')+(w.iqrar?'1':'0')+(w.aqd?'1':'0');
-    openDocPreview({title:'معاينة الأوراق — '+cname(c),css:DOC_CSS,
+    openDocPreview({title:'معاينة الأوراق — '+cname(c),css:DOC_CSS,warn:paperIssues(c),
       body:PAPER_EDITS[key]||parts.join(''),
       keep:function(b){if(b===null)delete PAPER_EDITS[key];else PAPER_EDITS[key]=b}});
     d.remove();
