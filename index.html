@@ -1057,6 +1057,7 @@ const ED_FIELDS=[
   {k:'rateMode',id:'edRateMode',label:'طريقة الفايدة',sel:[['once','مرة واحدة على السعر'],['yearly','سنوية × عدد السنين']]},
   {k:'fileNo',id:'edFileNo',label:'رقم الملف'},
   {k:'pageNo',id:'edPageNo',label:'رقم الصفحة'},
+  {k:'carKindText',id:'edKindTxt',label:'نوع السيارة (بيتطبع زي ما تكتبه بالظبط)'},
   {k:'vin',id:'edVin',label:'رقم الشاسيه (VIN)',ltr:1},
   {k:'engine',id:'edEng',label:'رقم الماتور',ltr:1},
   {k:'supplier',id:'edSup',label:'المورد'},
@@ -1193,7 +1194,7 @@ const DOC_CSS='*{box-sizing:border-box}@page{size:A4 portrait;margin:0}body{marg
  '.dhead img{height:15mm;display:block;margin:0 auto 2px}'+
  '.dco{font-size:15px;font-weight:800}'+
  '.dmgr{font-size:10px;margin-top:1px}'+
- '.dtop{display:flex;justify-content:space-between;font-size:10.5px;margin-top:4px;gap:8px}'+'.ftag{font-size:9.5px;font-weight:800;white-space:nowrap}'+
+ '.dtop{display:flex;justify-content:space-between;font-size:10.5px;margin-top:4px;gap:8px}'+'.ftag{font-size:9.5px;font-weight:800;white-space:nowrap}'+'.bhead{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:1.6px solid #000;padding-bottom:6px;direction:rtl}.bhead .r{text-align:right;line-height:1.55}.bhead .r .c1{font-size:16px;font-weight:800}.bhead .r .c2{font-size:12.5px;font-weight:700}.bhead .r .c3{font-size:11.5px}.bhead .l{direction:ltr;text-align:left;line-height:1.2}.bhead .l .e1{font-size:24px;font-weight:800;letter-spacing:.5px}.bhead .l .e2{font-size:12px;font-weight:800;letter-spacing:.5px}.dtop3{display:flex;justify-content:space-between;align-items:flex-start;font-size:10.5px;margin-top:4px;gap:8px}.dtop3 .mid{text-align:right;line-height:1.8}.dtop3 .lf{text-align:right;line-height:1.8}'+
  '.dtitle{text-align:center;font-size:16px;font-weight:800;margin:5px 0 4px;letter-spacing:.4px}'+
  '.dsec{border:1px solid #000;font-weight:800;font-size:10.5px;text-align:center;padding:0 0 1px;margin:7px 0 3px}'+
  '.ln{display:flex;align-items:flex-end;gap:5px;margin:3px 0;font-size:11px}'+
@@ -1224,12 +1225,13 @@ function docVals(c){
     remaining:(sellNum(c.rem1)!=null?fmt(sellNum(c.rem1)):''),remainingDue:lastItem?fmtSlash(lastItem.date):'',
     totPrice:fmt(sellNum(c.totPrice)!=null?sellNum(c.totPrice):saleTotal(c)),
     rem2:(sellNum(c.rem2)!=null?fmt(sellNum(c.rem2)):''),
-    monthly:(effMonthly(c)?fmt(effMonthly(c)):''),months:(c.months?String(c.months):''),
+    monthly:(effMonthly(c)?fmt(effMonthly(c)):''),months:(c.months?String(c.months):''),monthsTxt:(c.months?String(c.months)+' شهر':''),
     firstDue:fmtSlash(c.firstDue),ownership:c.ownershipKept||'',namedTo:c.carNamedTo||'',
     papers:fmtSlash(c.papersDate),note:c.note||'',
     price:fmt(saleTotal(c)),priceWords:tafqeet(saleTotal(c)),branch:c.branch||'',
     basePrice:fmt(rateInfo(c).base),interest:fmt(rateInfo(c).interest),rate:rateTxt(c),
     fileNo:(c.fileNo==null?'':String(c.fileNo).trim()),pageNo:(c.pageNo==null?'':String(c.pageNo).trim()),
+    kindBia:(c.carKindText!=null?String(c.carKindText):((c.vehicle&&c.vehicle.kind)||'')),
     company:DOC_COMPANY,manager:DOC_MANAGER,alt:DOC_ALT
   };
   {const fn=v.fileNo,pn=v.pageNo;v.fileTag=(fn||pn)?(' · '+(fn?('ملف '+fn):'')+(fn&&pn?' · ':'')+(pn?('صفحة '+pn):'')):'';}
@@ -1255,7 +1257,7 @@ function docHead(){
   return '<div class="dhead">'+(DOC_LOGO?'<img src="'+DOC_LOGO+'" alt="">':'')+
     '<div class="dco">'+esc(DOC_COMPANY)+'</div><div class="dmgr">'+esc(DOC_MANAGER)+'</div><div class="dmgr">'+esc(DOC_ALT)+'</div></div>';
 }
-const DOC_BIA='<div class="dtop"><span>عملية بيع اقساط شهرية</span><span>اليوم / <b>{{dayName}}</b></span><span>التاريخ : <b>{{cdate}}</b><span class="ftag">{{fileTag}}</span></span></div>'+
+const DOC_BIA='<div class="dtop3"><span>عملية بيع اقساط شهرية</span><span class="mid">رقم الصفحه : <b>{{pageNo}}</b><br>رقم الملف : <b>{{fileNo}}</b></span><span class="lf">اليوم / <b>{{dayName}}</b><br>التاريخ : <b>{{cdate}}</b></span></div>'+
  '<div class="dtitle">بيعة أقساط</div>'+
  '<div class="dsec">بيانات خاصة بالعميل</div>'+
  '<div class="ln"><b>اسم العميل /</b><span class="fl">{{name}}</span></div>'+
@@ -1263,28 +1265,28 @@ const DOC_BIA='<div class="dtop"><span>عملية بيع اقساط شهرية</
  '<div class="ln"><b>ومقيم في /</b><span class="fl">{{home}}</span></div>'+
  '<div class="ln"><b>التليفون /</b><span class="fl">{{phone}}</span><b>الضامن /</b><span class="fl">{{guar}}</span></div>'+
  '<div class="ln"><b>الرقم القومي /</b><span class="fl">{{nid}}</span><b>الرقم القومي للضامن /</b><span class="fl">{{guarNid}}</span></div>'+
+ '<div class="ln"><b>تليفون الضامن /</b><span class="fl">{{guarPhone}}</span></div>'+
  '<div class="dsec">بيانات خاصة بالسيارة</div>'+
- '<div class="ln"><b>نوع السيارة /</b><span class="fl">{{kind}}</span><b>الموديل /</b><span class="fl">{{model}}</span><b>اللون /</b><span class="fl">{{color}}</span></div>'+
+ '<div class="ln"><b>نوع السيارة /</b><span class="fl">{{kindBia}}</span><b>الموديل /</b><span class="fl">{{model}}</span><b>اللون /</b><span class="fl">{{color}}</span></div>'+
  '<div class="ln"><b>رقم السيارة /</b><span class="fl">{{plate}}</span><b>شاسية /</b><span class="fl">{{vin}}</span></div>'+
- '<div class="ln"><b>ماتور /</b><span class="fl">{{engine}}</span><b>المورد /</b><span class="fl">{{supplier}}</span></div>'+
+ '<div class="ln"><b>المورد /</b><span class="fl">{{supplier}}</span><b>ماتور /</b><span class="fl">{{engine}}</span></div>'+
  '<div class="ln"><b>تاريخ تسليم السيارة للعميل :</b><span class="fl">{{delivery}}</span></div>'+
  '<div class="ln"><b>ملاحظات /</b><span class="fl">{{note}}</span></div>'+
  '<div class="dsec">بيانات خاصة بالبيعة</div>'+
- '<div class="ln"><b>إجمالي تمن السيارة /</b><span class="fl">{{totPrice}}</span></div>'+
  '<div class="ln"><b>المقدم /</b><span class="fl">{{down}}</span></div>'+
  '<div class="ln"><b>المبلغ المدفوع /</b><span class="fl">{{p1}}</span><b>بتاريخ :</b><span class="fl">{{p1d}}</span></div>'+
  '<div class="ln"><b>المبلغ المدفوع /</b><span class="fl">{{p2}}</span><b>بتاريخ :</b><span class="fl">{{p2d}}</span></div>'+
  '<!--P3-->'+
- '<div class="ln"><b>المبلغ المتبقي /</b><span class="fl">{{remaining}}</span><b>تاريخ استحقاق المبلغ المتبقي :</b><span class="fl">{{remainingDue}}</span></div>'+
+ '<div class="ln"><b>المبلغ المتبقي /</b><span class="fl">{{remaining}}</span><b>تاريخ استحقاق المبلغ المتبقي :</b><span class="fl"></span></div>'+
  '<div class="ln"><b>المبلغ المتبقي /</b><span class="fl">{{rem2}}</span></div>'+
- '<div class="ln"><b>قيمة القسط الشهري /</b><span class="fl">{{monthly}}</span><b>عدد الاقساط الشهرية /</b><span class="fl">{{months}}</span></div>'+
+ '<div class="ln"><b>قيمة القسط الشهري /</b><span class="fl">{{monthly}}</span><b>عدد الاقساط الشهرية /</b><span class="fl">{{monthsTxt}}</span></div>'+
  '<div class="ln"><b>ميعاد استحقاق اول كمبيالة :</b><span class="fl">{{firstDue}}</span></div>'+
  '<div class="ln"><b>حفظ الملكية /</b><span class="fl">{{ownership}}</span></div>'+
  '<div class="ln"><b>السيارة باسم /</b><span class="fl">{{namedTo}}</span></div>'+
  '<div class="dsec">بيانات خاصة بالحسابات</div>'+
  '<div class="ln"><b>تاريخ تسليم اوراق السيارة للعميل :</b><span class="fl">{{papers}}</span></div>'+
  '<div class="ln"><b>ملاحظات /</b><span class="fl"></span></div>'+
- '<div class="sig"><div><b>المشتري</b><div class="l">توقيع العميل /</div></div><div><b>مسؤل البيعة</b><div class="l">التوقيع /</div></div><div><b>المدير المسؤل</b><div class="l">التوقيع /</div></div><div><b>ختم الشركة</b><div class="l" style="height:16mm"></div></div></div>';
+ '<div class="sig"><div><b>المشتري</b><div class="l">توقيع العميل /</div></div><div><b>مسؤل البيعة</b><div class="l">التوقيع /</div></div><div><b>المدير المسؤل</b><div class="l">التوقيع /</div></div></div>';
 const DOC_IQ='<div class="dtitle">إقرار استلام سيارة</div>'+
  '<div class="p">أقر أنا الموقع أدناه / <span class="fl" style="min-width:55mm">{{name}}</span> &nbsp; بطاقة رقم قومي/ <span class="fl">{{nid}}</span></div>'+
  '<div class="p">المقيم في/ <span class="fl">{{addr}}</span></div>'+
@@ -1306,7 +1308,8 @@ const DOC_AQD='<div class="dtitle">عقد بيع سيارة</div>'+
  '<div class="p">{{cls3}}</div><div class="p">{{cls4}}</div><div class="p">{{cls5}}</div><div class="p">{{cls6}}</div><div class="p">{{cls7}}</div>'+
  '<div class="sig"><div><b>البائع طرف أول</b><div class="l"></div></div><div><b>المشتري طرف ثان</b><div class="l"></div></div></div>'+
  '<div class="notary"><div class="b">مصلحة الشهر العقاري والتوثيق</div><div>مكتب توثيق ..............................................</div><div class="b">محضر التصديق رقم ................. سنة ................. ٢٠٠</div><div>أنه في يوم ........................... الموافق ........................... سنة ٢٠٠ قد تم التوقيع على هذا العقد</div><div>من السيد / .....................................................................</div><div>أمامنا نحن / .....................................................................</div><div>الموثق بالكتاب المذكور / ........................................</div></div>';
-function docBiaa(c){const v=docVals(c);const h=docFill(DOC_BIA,v).split('<!--P3-->').join(v.p3row||'');return '<div class="doc">'+docHead()+h+'</div>'}
+function docHeadBia(){return '<div class="bhead"><div class="r"><div class="c1">أوتو زد لتجارة السيارات</div><div class="c2">خالد احمد السيد محمد الزيات</div><div class="c3">الزقازيق - شرقية</div></div><div class="l"><div class="e1">AUTO.Z</div><div class="e2">CAR TRADING</div></div></div>'}
+function docBiaa(c){const v=docVals(c);const h=docFill(DOC_BIA,v).split('<!--P3-->').join(v.p3row||'');return '<div class="doc">'+docHeadBia()+h+'</div>'}
 function docIqrar(c){
   const v=docVals(c);v.iq1=DOC_IQ_PAR1;v.iq2=DOC_IQ_PAR2;v.iq3=DOC_IQ_PAR3;
   return '<div class="doc">'+docHead()+docFill(DOC_IQ,v)+'</div>';
@@ -1525,7 +1528,7 @@ function addCustModal(){
   <label class="f">الموبايل</label><input class="in sm" id="ncPhone" inputmode="tel" dir="ltr" placeholder="01xxxxxxxxx">
   <label class="f">الضامن</label><input class="in sm" id="ncGuar" placeholder="مثال: أحمد السيد (الأب)">
   <label class="f">الفرع</label>${isAdmin()?`<input class="in sm" id="ncBranch" list="ncBr" placeholder="اكتب اسم الفرع"><datalist id="ncBr">${branches.map(b=>`<option>${esc(b)}</option>`).join('')}</datalist>`:`<select class="in sm" id="ncBranch">${branches.map(b=>`<option>${esc(b)}</option>`).join('')}</select>`}
-  <label class="f">نوع العربية</label><select class="in sm" id="ncKind"><option>ميكروباص</option><option>سيارة</option></select>
+  <label class="f">نوع العربية</label><input class="in sm" id="ncKind" placeholder="اكتب نوع السيارة زي ما هيتطبع">
   <div class="row" style="gap:8px;align-items:flex-end"><label class="f" style="flex:1">الموديل<input class="in sm" id="ncModel" placeholder="تويوتا هايس"></label><label class="f" style="flex:0 0 100px">السنة<input class="in sm" id="ncYear" inputmode="numeric" placeholder="2020"></label></div>
   <div class="row" style="gap:8px;align-items:flex-end"><label class="f" style="flex:1">رقم الشاسيه (اختياري)<input class="in sm" id="ncVin" dir="ltr"></label><label class="f" style="flex:1">رقم الماتور (اختياري)<input class="in sm" id="ncEng" dir="ltr"></label></div>
   <div class="row" style="gap:8px;align-items:flex-end"><label class="f" style="flex:1">السعر الكلي<input class="in sm" id="ncPrice" inputmode="decimal"></label><label class="f" style="flex:1">المقدم<input class="in sm" id="ncDown" inputmode="decimal" placeholder="0"></label></div>
@@ -1537,7 +1540,7 @@ function addCustModal(){
   const g=id=>d.querySelector('#'+id).value.trim();
   d.querySelector('#ncCancel').onclick=()=>d.remove();
   d.querySelector('#ncSave').onclick=async()=>{
-    const e=d.querySelector('#ncErr'),name=g('ncName'),phone=g('ncPhone'),guar=g('ncGuar'),branch=d.querySelector('#ncBranch').value,kind=d.querySelector('#ncKind').value,model=g('ncModel'),year=toNum(g('ncYear')),price=toNum(g('ncPrice')),down=toNum(g('ncDown')),months=toNum(g('ncMonths')),day=toNum(g('ncDay')),first=g('ncFirst'),rate=toNum(g('ncRate')),rateMode=d.querySelector('#ncRateMode').value;
+    const e=d.querySelector('#ncErr'),name=g('ncName'),phone=g('ncPhone'),guar=g('ncGuar'),branch=d.querySelector('#ncBranch').value,kind=d.querySelector('#ncKind').value.trim(),model=g('ncModel'),year=toNum(g('ncYear')),price=toNum(g('ncPrice')),down=toNum(g('ncDown')),months=toNum(g('ncMonths')),day=toNum(g('ncDay')),first=g('ncFirst'),rate=toNum(g('ncRate')),rateMode=d.querySelector('#ncRateMode').value;
     if(name.length<3){e.textContent='اكتب اسم العميل';return}
     if(phone.replace(/\D/g,'').length<8){e.textContent='اكتب رقم موبايل صحيح';return}
     if(!model){e.textContent='اكتب موديل العربية';return}
@@ -1551,7 +1554,7 @@ function addCustModal(){
     if(!(rate>=0&&rate<500)){e.textContent='راجع نسبة الفايدة';return}
     const tmp={price:price,down:down,months:months,rate:rate,rateMode:rateMode};
     const monthly=rate>0?Math.max(0,Math.round((saleTotal(tmp)-down)/months)):((price-down)/months);
-    const c={id:'c'+(maxId+1),name,phone,guarantor:guar,branch,vehicle:{kind,model,year,cost:null},price,down,months,monthly:monthly,dueDay:day,firstDue:first,downDate:todayISO(),payments:[],blocked:false,note:'',rate:rate>0?String(rate):'',rateMode:rateMode};
+    const c={id:'c'+(maxId+1),name,phone,guarantor:guar,branch,vehicle:{kind,model,year,cost:null},carKindText:kind,price,down,months,monthly:monthly,dueDay:day,firstDue:first,downDate:todayISO(),payments:[],blocked:false,note:'',rate:rate>0?String(rate):'',rateMode:rateMode};
     const vin=g('ncVin'),eng=g('ncEng');if(vin)c.vin=vin;if(eng)c.engine=eng;
     if(down>0)c.payments.push({id:nid(),amount:down,date:c.downDate,note:'مقدم'});
     S.customers.push(c);
