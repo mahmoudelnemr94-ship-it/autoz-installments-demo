@@ -887,7 +887,7 @@ function vHome(){
   const late=A.filter(x=>x.i.status==='late').sort((a,b)=>b.i.daysLate-a.i.daysLate);
   const overdue=late.reduce((s,x)=>s+x.i.overdue,0);
   const pct=due?Math.min(100,Math.round((due-dueRem)/due*100)):0;
-  return `<div class="card silver big"><span class="lbl">مستحق الشهر ده (${MONTHS[now.getMonth()]})</span><span class="num">${fmt(due)}<span class="cur">ج.م</span></span>
+  return (can('customers','view')?'<a class="btn2" href="#/report" style="display:block;text-align:center;text-decoration:none;margin-bottom:10px">تقرير شهري للطباعة</a>':'')+`<div class="card silver big"><span class="lbl">مستحق الشهر ده (${MONTHS[now.getMonth()]})</span><span class="num">${fmt(due)}<span class="cur">ج.م</span></span>
    <div class="bar"><i style="width:${pct}%"></i></div><div class="sub" style="margin-top:6px">اتسدد منه ${pct}% · لسه ${fmt(dueRem)} ج.م</div></div>
   <div class="card ok big"><span class="lbl">اتحصّل الشهر ده</span><span class="num">${fmt(coll)}<span class="cur">ج.م</span></span><span class="sub">كل الدفعات المسجلة بتاريخ الشهر ده</span></div>
   <div class="card bad big"><span class="lbl">إجمالي المتأخر</span><span class="num">${fmt(overdue)}<span class="cur">ج.م</span></span><span class="sub">${late.length} عملاء متأخرين</span></div>
@@ -1793,6 +1793,129 @@ function migrateLocal(){
   save();render();toast('بيترفع… استنى شوية');
 }
 
+/* ===== التقرير الشهري (لصاحب الشركة) ===== */
+const REPORT_CSS='.rsum{display:flex;gap:8px;margin:8px 0 4px}'+
+ '.rbox{flex:1;border:1.2px solid #000;padding:4px 6px 5px;text-align:center}'+
+ '.rbox span{display:block;font-size:11px;font-weight:800}'+
+ '.rbox b{display:block;font-size:18px;font-weight:800;margin:2px 0 1px}'+
+ '.rbox i{display:block;font-style:normal;font-size:9.5px;line-height:1.5}'+
+ 'table.rt{width:100%;border-collapse:collapse;margin:3px 0 6px;font-size:10.5px}'+
+ '.rt th,.rt td{border:1px solid #000;padding:2px 5px;text-align:center;line-height:1.5}'+
+ '.rt th{font-weight:800;border-bottom:1.6px solid #000}'+
+ '.rt td.n{text-align:right}'+
+ '.rt tr.tot td{font-weight:800;border-top:1.6px solid #000}'+
+ '.rfoot{font-size:9.5px;margin-top:6px;line-height:1.6}';
+let RPT={ym:null,br:'all'};
+function rptMonthList(){
+  const n=new Date(),out=[];
+  for(let k=0;k<24;k++){const d=new Date(n.getFullYear(),n.getMonth()-k,1);out.push({v:d.getFullYear()+'-'+pad(d.getMonth()+1),l:MONTHS[d.getMonth()]+' '+d.getFullYear()})}
+  return out;
+}
+function rptBranchList(){
+  if(isAdmin())return BRANCHES.length?BRANCHES.slice():[...new Set(S.customers.map(c=>c.branch))].filter(Boolean);
+  return [ME&&ME.branch].filter(Boolean);
+}
+function rptData(ym,br){
+  const Y=Number(ym.slice(0,4)),M=Number(ym.slice(5,7));
+  const last=ym+'-'+pad(new Date(Y,M,0).getDate()),t=todayISO();
+  const cur=last>=t,asOf=cur?t:last;
+  const isLate=function(it){return cur?it.date<t:it.date<=last};
+  const R={ym:ym,branch:br,asOf:asOf,cur:cur,collected:0,due:0,dueRem:0,overdue:0,late:[],byBranch:{}};
+  S.customers.forEach(function(c){
+    if(br!=='all'&&c.branch!==br)return;
+    let cl,items;
+    try{cl=Object.assign({},c,{payments:(c.payments||[]).filter(function(p){return p.date<=asOf})});items=schedule(cl)}catch(e){return}
+    const b=c.branch||'—';
+    const B=R.byBranch[b]=R.byBranch[b]||{branch:b,collected:0,due:0,dueRem:0,overdue:0,lateN:0};
+    let coll=0;cl.payments.forEach(function(p){if(String(p.date).startsWith(ym))coll+=p.amount});
+    let due=0,dueRem=0;items.forEach(function(it){if(String(it.date).startsWith(ym)){due+=it.amount;dueRem+=it.rem}});
+    const li=items.filter(function(it){return it.rem>0.005&&isLate(it)});
+    const ov=li.reduce(function(s,it){return s+it.rem},0);
+    R.collected+=coll;R.due+=due;R.dueRem+=dueRem;R.overdue+=ov;
+    B.collected+=coll;B.due+=due;B.dueRem+=dueRem;B.overdue+=ov;
+    if(li.length){
+      B.lateN++;
+      let lc='';
+      [c.rl,c.rm].forEach(function(box){Object.keys(box||{}).forEach(function(k){const v=box[k];if(v&&String(v)<=asOf&&String(v)>lc)lc=String(v)})});
+      R.late.push({name:cname(c),branch:b,n:li.length,days:daysBetween(li[0].date,asOf),amount:ov,contact:lc});
+    }
+  });
+  R.late.sort(function(a,b){return b.days-a.days||b.amount-a.amount});
+  R.branches=Object.keys(R.byBranch).sort().map(function(k){return R.byBranch[k]});
+  return R;
+}
+function rptHtml(R,maxRows){
+  const Y=Number(R.ym.slice(0,4)),M=Number(R.ym.slice(5,7));
+  const pct=R.due>0?Math.round((R.due-R.dueRem)/R.due*100):0;
+  const showBr=R.branch==='all'&&R.branches.length>1;
+  const rows=R.late.slice(0,maxRows),rest=R.late.slice(maxRows);
+  let h='<div class="doc">'+docHead();
+  h+='<div class="dtop"><span>تقرير شهري لصاحب الشركة</span><span>الفرع : <b>'+esc(R.branch==='all'?'كل الفروع':R.branch)+'</b></span><span>التاريخ : <b>'+fmtSlash(todayISO())+'</b></span></div>';
+  h+='<div class="dtitle">تقرير شهر '+MONTHS[M-1]+' '+Y+'</div>';
+  h+='<div class="rsum">'+
+    '<div class="rbox"><span>المحصّل في الشهر</span><b>'+fmt(R.collected)+' ج.م</b><i>كل الدفعات المسجلة بتاريخ الشهر</i></div>'+
+    '<div class="rbox"><span>المستحق في الشهر</span><b>'+fmt(R.due)+' ج.م</b><i>اتسدد منه '+fmt(R.due-R.dueRem)+' ج.م ('+pct+'%)<br>لسه '+fmt(R.dueRem)+' ج.م</i></div>'+
+    '<div class="rbox"><span>المتأخر'+(R.cur?' لحد النهارده':' لحد آخر الشهر')+'</span><b>'+fmt(R.overdue)+' ج.م</b><i>'+R.late.length+' عميل متأخر</i></div></div>';
+  h+='<div class="dsec">إجمالي كل فرع</div><table class="rt"><tr><th>الفرع</th><th>المحصّل</th><th>المستحق</th><th>لسه من المستحق</th><th>عملاء متأخرين</th><th>المبلغ المتأخر</th></tr>'+
+    R.branches.map(function(b){return '<tr><td class="n">'+esc(b.branch)+'</td><td>'+fmt(b.collected)+'</td><td>'+fmt(b.due)+'</td><td>'+fmt(b.dueRem)+'</td><td>'+b.lateN+'</td><td>'+fmt(b.overdue)+'</td></tr>'}).join('')+
+    (R.branches.length>1?'<tr class="tot"><td class="n">الإجمالي</td><td>'+fmt(R.collected)+'</td><td>'+fmt(R.due)+'</td><td>'+fmt(R.dueRem)+'</td><td>'+R.late.length+'</td><td>'+fmt(R.overdue)+'</td></tr>':'')+'</table>';
+  h+='<div class="dsec">قايمة المتأخرين</div>';
+  if(!R.late.length){h+='<div class="p" style="text-align:center">مفيش عملاء متأخرين.</div>'}
+  else{
+    h+='<table class="rt"><tr><th>#</th><th>العميل</th>'+(showBr?'<th>الفرع</th>':'')+'<th>أقساط متأخرة</th><th>أيام التأخير</th><th>المبلغ المتأخر</th><th>آخر تواصل</th></tr>'+
+      rows.map(function(r,i){return '<tr><td>'+(i+1)+'</td><td class="n">'+esc(r.name)+'</td>'+(showBr?'<td>'+esc(r.branch)+'</td>':'')+'<td>'+r.n+'</td><td>'+r.days+'</td><td>'+fmt(r.amount)+'</td><td>'+(r.contact?fmtD(r.contact):'—')+'</td></tr>'}).join('')+
+      (rest.length?'<tr class="tot"><td colspan="'+(showBr?4:3)+'" class="n">و '+rest.length+' عميل متأخر كمان (مش داخلين في الصفحة)</td><td>'+Math.max.apply(null,rest.map(function(r){return r.days}))+' (أقصى)</td><td>'+fmt(rest.reduce(function(s,r){return s+r.amount},0))+'</td><td></td></tr>':'')+'</table>';
+  }
+  h+='<div class="rfoot">المتأخر = قسط ميعاده عدّى ولسه ما اتسددش. «آخر تواصل» = آخر مرة اتعلّم فيها على تذكير للعميل بـ«بعتّ»، وبيظهر شرطة لو مفيش تواصل متسجل.</div>';
+  return h+'</div>';
+}
+function rptFits(html,k){
+  const f=document.createElement('iframe');
+  f.style.cssText='position:fixed;left:-9999px;top:0;width:900px;height:900px;border:0';
+  document.body.appendChild(f);
+  let ok=true;
+  try{
+    const d=f.contentWindow.document;d.open();
+    d.write('<!doctype html><html dir="rtl"><head><meta charset="utf-8"><style>'+DOC_CSS+REPORT_CSS+'</style></head><body>'+html+'</body></html>');d.close();
+    const po=Object.assign({},printOpts());
+    applyFont(d,po);
+    const el=d.querySelector('.doc');
+    ok=el.offsetHeight<=296*3.7795275591+1&&(k<=1.0001||Number(el.getAttribute('data-fm')||1)>=k-0.001);
+  }catch(e){ok=true}
+  f.remove();
+  return ok;
+}
+function rptBuild(R){
+  const k=FS_LEVELS[printOpts().font]||1;
+  let n=Math.min(R.late.length,60),html=rptHtml(R,n);
+  while(n>3&&!rptFits(html,k)){n=n>20?n-4:n-1;html=rptHtml(R,n)}
+  return {html:html,shown:Math.min(n,R.late.length)};
+}
+function vReport(){
+  if(!can('customers','view'))return '<div class="empty">مالكش صلاحية تشوف التقرير.</div>';
+  const ms=rptMonthList(),brs=rptBranchList();
+  if(!RPT.ym)RPT.ym=ms[0].v;
+  if(!isAdmin())RPT.br=brs[0]||'all';
+  else if(RPT.br!=='all'&&brs.indexOf(RPT.br)<0)RPT.br='all';
+  const R=rptData(RPT.ym,RPT.br);
+  const pct=R.due>0?Math.round((R.due-R.dueRem)/R.due*100):0;
+  return '<h2>تقرير شهري</h2><div class="sub">للتقرير اللي بيتطبع لصاحب الشركة: ورقة A4 واحدة بنفس شكل الأوراق.</div>'+
+   '<div class="card"><label class="f">الشهر</label><select class="in sm" id="rpM">'+ms.map(function(m){return '<option value="'+m.v+'"'+(m.v===RPT.ym?' selected':'')+'>'+m.l+'</option>'}).join('')+'</select>'+
+   '<label class="f">الفرع</label><select class="in sm" id="rpB"'+(isAdmin()?'':' disabled')+'>'+(isAdmin()?'<option value="all"'+(RPT.br==='all'?' selected':'')+'>كل الفروع</option>':'')+brs.map(function(b){return '<option value="'+esc(b)+'"'+(b===RPT.br?' selected':'')+'>'+esc(b)+'</option>'}).join('')+'</select>'+
+   '<button class="btn" id="rpGo" style="width:100%;margin-top:12px">معاينة وطباعة التقرير</button></div>'+
+   '<div class="card ok big"><span class="lbl">المحصّل في الشهر</span><span class="num">'+fmt(R.collected)+'<span class="cur">ج.م</span></span></div>'+
+   '<div class="card silver big"><span class="lbl">المستحق في الشهر</span><span class="num">'+fmt(R.due)+'<span class="cur">ج.م</span></span><span class="sub">اتسدد منه '+pct+'% · لسه '+fmt(R.dueRem)+' ج.م</span></div>'+
+   '<div class="card bad big"><span class="lbl">المتأخر '+(R.cur?'لحد النهارده':'لحد آخر الشهر')+'</span><span class="num">'+fmt(R.overdue)+'<span class="cur">ج.م</span></span><span class="sub">'+R.late.length+' عميل متأخر</span></div>';
+}
+function rptOpen(){
+  const R=rptData(RPT.ym,RPT.br);
+  const b=rptBuild(R);
+  const key='report:'+RPT.ym+':'+RPT.br;
+  openDocPreview({title:'تقرير شهري — '+MONTHS[Number(RPT.ym.slice(5,7))-1]+' '+RPT.ym.slice(0,4),css:DOC_CSS+REPORT_CSS,paper:{size:'A4',orient:'portrait'},
+    body:b.html,keep:function(){}});
+  if(b.shown<R.late.length)toast('الصفحة الواحدة بتشيل '+b.shown+' من '+R.late.length+' متأخر، والباقي في سطر الإجمالي');
+}
+
 /* ---------- router ---------- */
 const app=document.getElementById('app');
 function render(){
@@ -1804,17 +1927,23 @@ function render(){
   else if(h.startsWith('#/reminders')){k='rem';html=vRem()}
   else if(h.startsWith('#/cheques')){k='ch';html=vCheques()}
   else if(h.startsWith('#/accounts')){k='acc';html=vAcc()}
+  else if(h.startsWith('#/report')){k='home';html=vReport()}
   else if(h.startsWith('#/admin')){k='admin';html=vAdmin()}
   else html=vHome();
   app.innerHTML=html;updateMeChip();applyPerms();
   document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.k===k));
-  document.getElementById('backBtn').style.display=h.startsWith('#/customer/')?'':'none';
+  document.getElementById('backBtn').style.display=(h.startsWith('#/customer/')||h.startsWith('#/report'))?'':'none';
   bind(h);
   loadImgsFor();
 }
 function bind(h){
   const $=s=>app.querySelector(s),$$=s=>app.querySelectorAll(s);
-  if(h.startsWith('#/cheques')){
+  if(h.startsWith('#/report')){
+    const m=$('#rpM'),b=$('#rpB'),g=$('#rpGo');
+    if(m)m.onchange=function(){RPT.ym=m.value;render()};
+    if(b)b.onchange=function(){RPT.br=b.value;render()};
+    if(g)g.onclick=rptOpen;
+  }else if(h.startsWith('#/cheques')){
     $('#newCheque').onclick=addCheque;
     $$('[data-cf]').forEach(b=>b.onclick=()=>{chequeFilter=b.dataset.cf;render()});
     $$('[data-cs]').forEach(b=>b.onchange=()=>{const c=S.cheques.find(c=>c.id===b.dataset.cs);if(c&&chequeStates[b.value]){c.status=b.value;save();render()}});
@@ -1906,7 +2035,7 @@ function bind(h){
     $$('[data-cost]').forEach(inp=>inp.onchange=()=>{const c=S.customers.find(x=>x.id===inp.dataset.cost);const v=inp.value.trim();c.vehicle.cost=v===''?null:toNum(v);if(v!==''&&!(c.vehicle.cost>=0))c.vehicle.cost=null;save();const y=window.scrollY;render();window.scrollTo(0,y)});
   }
 }
-document.getElementById('backBtn').onclick=()=>{location.hash='#/customers'};
+document.getElementById('backBtn').onclick=()=>{location.hash=location.hash.startsWith('#/report')?'#/':'#/customers'};
 document.getElementById('meBtn').onclick=meMenu;
 window.addEventListener('online',()=>{if(TOKEN){NODATA=false;enterApp()}});
 window.addEventListener('hashchange',()=>{if(!TOKEN)return;render();window.scrollTo(0,0)});
