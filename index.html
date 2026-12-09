@@ -192,14 +192,14 @@ const DIRTY=new Set();
 window.addEventListener('beforeunload',function(e){if(DIRTY.size){e.preventDefault();e.returnValue='فيه خانات مش متحفظة';return e.returnValue}});
 let ALLC=null,flushing=false,needFlush=false,retryTimer=null,pollTimer=null;
 let NETMSG=null,NODATA=false,SAFE=false;
-const PERM_AREAS=[['customers','العملاء'],['payments','الدفعات'],['cheques','الشيكات'],['expenses','المصروفات'],['receipts','صور الإيصالات'],['stock','المخزون والمشتريات']];
+const PERM_AREAS=[['customers','العملاء',['view','add','edit']],['contracts','العقود',['view','edit']],['payments','الأقساط والتحصيل',['view','add','edit']],['reports','التقارير',['view']],['print','الطباعة',['view']],['cheques','الشيكات',['view','add','edit']],['expenses','المصروفات',['view','add','edit']],['receipts','صور الإيصالات',['view','add']],['stock','المخزون والمشتريات',['view','add','edit']],['delete','الحذف',['view']]];
 const PERM_ACTS=[['view','عرض'],['add','إضافة'],['edit','تعديل'],['del','حذف']];
-const DEFAULT_PERMS={customers:{view:true,add:true,edit:false,del:false},payments:{view:true,add:true,edit:false,del:false},cheques:{view:true,add:false,edit:false,del:false},expenses:{view:true,add:false,edit:false,del:false},receipts:{view:true,add:true,edit:false,del:false}};
-function can(area,act){if(!ME)return false;if(ME.role==='admin')return true;const p=(ME.perms||{})[area]||{};return p[act]===true}
+const DEFAULT_PERMS={customers:{view:true,add:true,edit:false},contracts:{view:true,edit:false},payments:{view:true,add:true,edit:false},reports:{view:false},print:{view:true},cheques:{view:true,add:false,edit:false},expenses:{view:true,add:false,edit:false},receipts:{view:true,add:true},stock:{view:false,add:false,edit:false},delete:{view:false}};
+function can(area,act){if(!ME)return false;if(ME.role==='admin')return true;const P=ME.perms||{};if(act==='del'&&(P.delete||{}).view===true)return true;const p=P[area]||{};return p[act]===true}
 function deny(){toast('مالكش صلاحية للحركة دي. كلم صاحب المعرض.');return false}
-function permGridHtml(perms){const P=perms||{};return '<div class="permgrid">'+PERM_AREAS.map(function(a){const r=P[a[0]]||{};return '<div class="permrow"><span class="pn">'+a[1]+'</span>'+PERM_ACTS.map(function(c){return '<label class="ptick"><input type="checkbox" data-pa="'+a[0]+'" data-pact="'+c[0]+'"'+(r[c[0]]===true?' checked':'')+'><span>'+c[1]+'</span></label>'}).join('')+'</div>'}).join('')+'</div>'}
+function permGridHtml(perms){const P=perms||{};return '<div class="permgrid">'+PERM_AREAS.map(function(a){const r=P[a[0]]||{};return '<div class="permrow"><span class="pn">'+a[1]+'</span>'+a[2].map(function(c){const lab=(a[2].length===1?'مسموح':(PERM_ACTS.find(function(x){return x[0]===c})||['',c])[1]);return '<label class="ptick"><input type="checkbox" data-pa="'+a[0]+'" data-pact="'+c+'"'+(r[c]===true?' checked':'')+'><span>'+lab+'</span></label>'}).join('')+'</div>'}).join('')+'</div>'}
 function readPerms(root){const o={};root.querySelectorAll('[data-pa]').forEach(function(i){const a=i.dataset.pa,c=i.dataset.pact;o[a]=o[a]||{};o[a][c]=i.checked});return o}
-function applyPerms(){const navMap={cust:['customers','view'],rem:['customers','view'],ch:['cheques','view'],acc:['expenses','view']};document.querySelectorAll('#nav a').forEach(function(a){const k=a.dataset.k,m=navMap[k];if(m&&!can(m[0],m[1]))a.style.display='none';if(k==='admin'&&ME&&ME.role!=='admin')a.style.display='none'});const hide=[['newCust','customers','add'],['delCust','customers','del'],['payBtn','payments','add'],['upR','receipts','add'],['newCheque','cheques','add'],['addExp','expenses','add'],['saveNote','customers','edit'],['blockBtn','customers','edit'],['editCust','customers','edit'],['upIdC','receipts','add'],['upIdG','receipts','add']];hide.forEach(function(h){const el=document.getElementById(h[0]);if(el&&!can(h[1],h[2]))el.style.display='none'});if(!can('payments','del'))document.querySelectorAll('[data-del]').forEach(function(e){e.style.display='none'});if(!can('receipts','del'))document.querySelectorAll('[data-dr]').forEach(function(e){e.style.display='none'});if(!can('expenses','del'))document.querySelectorAll('[data-dx]').forEach(function(e){e.style.display='none'});if(!can('cheques','edit'))document.querySelectorAll('[data-cs]').forEach(function(e){e.disabled=true});if(!can('customers','edit'))document.querySelectorAll('[data-cost]').forEach(function(e){e.disabled=true})}
+function applyPerms(){const navMap={cust:['customers','view'],rem:['customers','view'],ch:['cheques','view'],acc:['expenses','view']};document.querySelectorAll('#nav a').forEach(function(a){const k=a.dataset.k,m=navMap[k];if(m&&!can(m[0],m[1]))a.style.display='none';if(k==='admin'&&ME&&ME.role!=='admin')a.style.display='none'});const hide=[['newCust','customers','add'],['delCust','customers','del'],['payBtn','payments','add'],['upR','receipts','add'],['newCheque','cheques','add'],['addExp','expenses','add'],['saveNote','customers','edit'],['blockBtn','customers','edit'],['editCust','customers','edit'],['upIdC','receipts','add'],['upIdG','receipts','add']];hide.forEach(function(h){const el=document.getElementById(h[0]);if(el&&!can(h[1],h[2]))el.style.display='none'});if(!can('payments','del'))document.querySelectorAll('[data-del]').forEach(function(e){e.style.display='none'});if(!can('receipts','del'))document.querySelectorAll('[data-dr]').forEach(function(e){e.style.display='none'});if(!can('expenses','del'))document.querySelectorAll('[data-dx]').forEach(function(e){e.style.display='none'});if(!can('cheques','edit'))document.querySelectorAll('[data-cs]').forEach(function(e){e.disabled=true});if(!can('customers','edit'))document.querySelectorAll('[data-cost]').forEach(function(e){e.disabled=true});if(!can('print','view')){const pb=document.getElementById('papersBtn');if(pb)pb.style.display='none';const rg=document.getElementById('rpGo');if(rg)rg.style.display='none'}}
 
 
 async function rpc(fn,args){
@@ -644,6 +644,7 @@ function printOptsBar(o,onChange){
   return wrap;
 }
 function printHtml(html,poIn){
+  if(!can('print','view'))return deny();
   const old=document.getElementById('printFrame');if(old)old.remove();
   const f=document.createElement('iframe');f.id='printFrame';
   f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';
@@ -662,6 +663,7 @@ function printHtml(html,poIn){
   },700);
 }
 function openDocPreview(o){
+  if(!can('print','view'))return deny();
   const old=document.getElementById('pvOv');if(old)old.remove();
   const ov=document.createElement('div');ov.id='pvOv';
   ov.style.cssText='position:fixed;inset:0;z-index:2147483600;background:#0d0d0d;display:flex;flex-direction:column';
@@ -891,7 +893,7 @@ function vHome(){
   const late=A.filter(x=>x.i.status==='late').sort((a,b)=>b.i.daysLate-a.i.daysLate);
   const overdue=late.reduce((s,x)=>s+x.i.overdue,0);
   const pct=due?Math.min(100,Math.round((due-dueRem)/due*100)):0;
-  return (can('customers','view')?'<a class="btn2" href="#/report" style="display:block;text-align:center;text-decoration:none;margin-bottom:10px">تقرير شهري للطباعة</a>':'')+`<div class="card silver big"><span class="lbl">مستحق الشهر ده (${MONTHS[now.getMonth()]})</span><span class="num">${fmt(due)}<span class="cur">ج.م</span></span>
+  return (can('reports','view')?'<a class="btn2" href="#/report" style="display:block;text-align:center;text-decoration:none;margin-bottom:10px">تقرير شهري للطباعة</a>':'')+`<div class="card silver big"><span class="lbl">مستحق الشهر ده (${MONTHS[now.getMonth()]})</span><span class="num">${fmt(due)}<span class="cur">ج.م</span></span>
    <div class="bar"><i style="width:${pct}%"></i></div><div class="sub" style="margin-top:6px">اتسدد منه ${pct}% · لسه ${fmt(dueRem)} ج.م</div></div>
   <div class="card ok big"><span class="lbl">اتحصّل الشهر ده</span><span class="num">${fmt(coll)}<span class="cur">ج.م</span></span><span class="sub">كل الدفعات المسجلة بتاريخ الشهر ده</span></div>
   <div class="card bad big"><span class="lbl">إجمالي المتأخر</span><span class="num">${fmt(overdue)}<span class="cur">ج.م</span></span><span class="sub">${late.length} عملاء متأخرين</span></div>
@@ -1325,6 +1327,8 @@ function papersCard(c){
 }
 function papersModal(c){
   if(!can('customers','view'))return deny();
+  if(!can('contracts','view'))return deny();
+  if(!can('print','view'))return deny();
   const v=docVals(c);
   const miss=missingFields(c).map(function(f){return f.label+(f.k==='saleDate'?' (العقد هيتطبع بتاريخ النهارده)':'')});
   const d=modal('<h3>طباعة أوراق '+esc(cname(c))+'</h3><div class="sub">كل ورقة على صفحة A4 لوحدها، أبيض وأسود.</div>'+
@@ -1616,7 +1620,7 @@ async function showAuth(msg){
   <div class="card silver"><div class="lbl">تسجيل الدخول</div><div class="nm">أوتو زد · الأقساط</div>
   <div class="sub" style="margin-top:6px">البيانات مشتركة بين كل الموظفين، وكل واحد بيشوف عملاء فرعه بس.</div></div>
   <div class="card">
-  <label class="f">البريد الإلكتروني</label><input class="in sm" id="lMail" type="email" dir="ltr" autocomplete="username">
+  <label class="f">الإيميل أو رقم التليفون</label><input class="in sm" id="lMail" type="text" dir="ltr" autocomplete="username" placeholder="example@mail.com أو 01000000000">
   <label class="f">كلمة السر</label><input class="in sm" id="lPass" type="password" dir="ltr" autocomplete="current-password">
   <div class="err" id="lErr">${esc(msg||'')}</div>
   <button class="btn" id="lGo" style="width:100%;margin-top:8px">دخول</button>
@@ -1624,7 +1628,7 @@ async function showAuth(msg){
   const go=async()=>{
     const em=document.getElementById('lMail').value.trim(),pw=document.getElementById('lPass').value;
     const er=document.getElementById('lErr'),bt=document.getElementById('lGo');er.textContent='';
-    if(!em||!pw){er.textContent='اكتب البريد وكلمة السر';return}
+    if(!em||!pw){er.textContent='اكتب الإيميل أو التليفون وكلمة السر';return}
     bt.disabled=true;bt.textContent='بيدخل…';
     try{
       const r=await rpc('inst_login',{p_email:em,p_password:pw});
@@ -1655,9 +1659,9 @@ async function boot(){
 function meMenu(){
   if(!ME)return;
   const d=modal(`<h3>${esc(ME.name)}</h3>
-  <div class="sub">${esc(ME.email)}${ME.branch?' · '+esc(ME.branch):''} · ${isAdmin()?'صاحب المعرض':'موظف'}</div>
+  <div class="sub">${esc(ME.email)}${ME.branch?' · '+esc(ME.branch):''} · ${isAdmin()?'مالك':'مندوب'}</div>
   <div class="row" style="gap:8px;margin-top:14px;flex-wrap:wrap">
-  ${isAdmin()?'<button class="btn" id="mAdmin" style="flex:1">الإدارة</button>':''}
+  ${isAdmin()?'<button class="btn" id="mAdmin" style="flex:1">المستخدمين</button>':''}
   <button class="btn2" id="mPass" style="flex:1">تغيير كلمة السر</button></div>
   <button class="btn2" id="mOut" style="width:100%;margin-top:10px;color:var(--bad);border-color:var(--bad)">خروج</button>`);
   const q=id=>d.querySelector('#'+id);
@@ -1680,60 +1684,74 @@ function passModal(){
   };
 }
 function vAdmin(){
-  if(!isAdmin())return '<div class="empty">الصفحة دي لصاحب المعرض بس</div>';
-  const rows=USERS.map(u=>`<div class="pv"><div class="row"><div><b>${esc(u.name)}</b><div class="sub">${esc(u.email)} · ${u.role==='admin'?'صاحب المعرض':'موظف'}${u.branch?' · '+esc(u.branch):''}</div><div class="sub">${u.active?'شغال':'موقوف'}${u.last_login?' · آخر دخول '+fmtD(String(u.last_login).slice(0,10)):''}</div></div><button class="btn2" data-eu="${u.id}">تعديل</button></div></div>`).join('')||'<div class="empty">مفيش حسابات</div>';
+  if(!isAdmin())return '<div class="empty">الشاشة دي للمالك بس</div>';
+  const owner=USERS.find(u=>u.role==='admin');
+  const staff=USERS.filter(u=>u.role!=='admin');
+  const cnt=function(u){const P=u.perms||{};let n=0;PERM_AREAS.forEach(function(a){a[2].forEach(function(c){if((P[a[0]]||{})[c]===true)n++})});return n};
+  const ownerCard=owner?('<div class="card silver"><b>'+esc(owner.name)+'</b> <span class="st ok">مالك</span>'+
+    '<div class="sub">'+esc(owner.phone||owner.email||'')+'</div>'+
+    '<div class="sub">صلاحية كاملة على كل حاجة · حساب محمي: مفيش حد يقدر يعدّله ولا يشيله</div></div>'):'';
+  const rows=staff.map(function(u){return '<div class="pv"><div class="row"><div><b>'+esc(u.name)+'</b>'+(u.active?'':' <span class="st bad">موقوف</span>')+
+    '<div class="sub">'+esc(u.phone||'')+((u.phone&&u.email)?' · ':'')+esc(u.email||'')+(u.branch?' · '+esc(u.branch):'')+'</div>'+
+    '<div class="sub">مندوب · '+cnt(u)+' صلاحية'+(u.last_login?' · آخر دخول '+fmtD(String(u.last_login).slice(0,10)):'')+'</div></div>'+
+    '<div class="row" style="gap:6px"><button class="btn2" data-eu="'+u.id+'">تعديل</button><button class="btn2" data-du="'+u.id+'" style="color:var(--bad);border-color:var(--bad)">حذف</button></div></div></div>'}).join('')||'<div class="empty">لسه مفيش مندوبين</div>';
   let oldN=0;try{const o=JSON.parse(localStorage.getItem(KEY));if(o&&o.customers)oldN=o.customers.length}catch(e){}
-  return `<h2>الإدارة</h2>
-  <div class="card"><div class="row"><b>الحسابات (${USERS.length})</b><button class="btn2" id="addUser">+ موظف جديد</button></div>
-  <div class="sub" style="margin-top:6px">كل موظف بيشوف عملاء فرعه بس، وانت بتشوف كل الفروع.</div>${rows}</div>
-  ${oldN?`<div class="card"><b>بيانات المتصفح القديمة</b><div class="sub">فيه ${oldN} عميل متسجلين في المتصفح ده من النسخة القديمة. ترفعهم للسيرفر مرة واحدة؟</div><button class="btn" id="migBtn" style="width:100%;margin-top:10px">رفع بيانات المتصفح</button></div>`:''}
-  <div class="card"><b>نسخة احتياطية</b><div class="sub">الملف فيه كل العملاء والشيكات والمصروفات ومعاهم صور الإيصالات نفسها، مش روابط. سيب الملف في مكان آمن.</div>
-  <div class="row" style="gap:8px;margin-top:10px"><button class="btn" id="expBtn" style="flex:1">تنزيل نسخة</button><button class="btn2" id="impBtn">استرجاع</button></div>
-  <input type="file" id="impFile" accept="application/json" hidden></div>
-  <div class="card"><b>الفروع</b><div class="sub">${BRANCHES.length?BRANCHES.map(esc).join(' · '):'لسه مفيش فروع'}</div></div>`;
+  return '<h2>المستخدمين</h2>'+
+  '<div class="sub">انت المالك: بتضيف المندوبين وتحدد صلاحياتهم وتوقفهم أو تشيلهم في أي وقت. السيرفر نفسه بيرفض أي حركة مش مسموحة، مش الشاشة بس.</div>'+
+  ownerCard+
+  '<div class="card"><div class="row"><b>المندوبين ('+staff.length+')</b><button class="btn2" id="addUser">+ مستخدم جديد</button></div>'+
+  '<div class="sub" style="margin-top:6px">كل مندوب بيشوف عملاء فرعه بس، وانت بتشوف كل الفروع.</div>'+rows+'</div>'+
+  (oldN?'<div class="card"><b>بيانات المتصفح القديمة</b><div class="sub">فيه '+oldN+' عميل متسجلين في المتصفح ده من النسخة القديمة. ترفعهم للسيرفر مرة واحدة؟</div><button class="btn" id="migBtn" style="width:100%;margin-top:10px">رفع بيانات المتصفح</button></div>':'')+
+  '<div class="card"><b>نسخة احتياطية</b><div class="sub">الملف فيه كل العملاء والشيكات والمصروفات ومعاهم صور الإيصالات نفسها، مش روابط. سيب الملف في مكان آمن.</div>'+
+  '<div class="row" style="gap:8px;margin-top:10px"><button class="btn" id="expBtn" style="flex:1">تنزيل نسخة</button><button class="btn2" id="impBtn">استرجاع</button></div>'+
+  '<input type="file" id="impFile" accept="application/json" hidden></div>'+
+  '<div class="card"><b>الفروع</b><div class="sub">'+(BRANCHES.length?BRANCHES.map(esc).join(' · '):'لسه مفيش فروع')+'</div></div>';
 }
 function addUserModal(){
-  const d=modal(`<h3>موظف جديد</h3>
-  <label class="f">اسم الموظف</label><input class="in sm" id="uName">
-  <label class="f">البريد الإلكتروني</label><input class="in sm" id="uMail" type="email" dir="ltr">
-  <label class="f">الفرع</label><input class="in sm" id="uBranch" list="brList" placeholder="اكتب اسم الفرع"><datalist id="brList">${BRANCHES.map(b=>`<option>${esc(b)}</option>`).join('')}</datalist>
-  <label class="f">الصلاحية</label><select class="in sm" id="uRole"><option value="staff">موظف (فرعه بس)</option><option value="admin">صاحب المعرض (كل الفروع)</option></select>
-  <label class="f">كلمة السر (سيبها فاضية وأنا أعملها)</label><input class="in sm" id="uPass" dir="ltr" placeholder="اتوماتيك">
-  <div class="f">الصلاحيات</div><div class="sub" style="margin-bottom:2px">دي أقل صلاحية افتراضية. علّم اللي الموظف محتاجه.</div>${permGridHtml(DEFAULT_PERMS)}
-  <div class="err" id="uErr"></div>
-  <div class="row" style="gap:10px;margin-top:10px"><button class="btn" id="uSave" style="flex:2">حفظ</button><button class="btn2" id="uCancel" style="flex:1">إلغاء</button></div>`);
+  const d=modal('<h3>مستخدم جديد</h3>'+
+  '<label class="f">الاسم</label><input class="in sm" id="uName">'+
+  '<label class="f">التليفون (بيتدخل بيه)</label><input class="in sm" id="uPhone" dir="ltr" inputmode="tel" placeholder="01000000000">'+
+  '<label class="f">الإيميل (اختياري)</label><input class="in sm" id="uMail" type="email" dir="ltr">'+
+  '<label class="f">الفرع</label><input class="in sm" id="uBranch" list="brList" placeholder="اكتب اسم الفرع"><datalist id="brList">'+BRANCHES.map(b=>'<option>'+esc(b)+'</option>').join('')+'</datalist>'+
+  '<label class="f">الدور</label><input class="in sm" id="uRoleTxt" value="مندوب" disabled>'+
+  '<label class="f">كلمة السر (سيبها فاضية وأنا أعملها)</label><input class="in sm" id="uPass" dir="ltr" placeholder="اتوماتيك">'+
+  '<div class="f">الصلاحيات</div><div class="sub" style="margin-bottom:2px">علّم اللي المندوب محتاجه. الافتراضي أقل صلاحية.</div>'+permGridHtml(DEFAULT_PERMS)+
+  '<div class="err" id="uErr"></div>'+
+  '<div class="row" style="gap:10px;margin-top:10px"><button class="btn" id="uSave" style="flex:2">حفظ</button><button class="btn2" id="uCancel" style="flex:1">إلغاء</button></div>');
   d.querySelector('#uCancel').onclick=()=>d.remove();
   d.querySelector('#uSave').onclick=async()=>{
     const g=id=>d.querySelector('#'+id).value.trim();
     try{
-      const r=await rpc('inst_add_user',{p_token:TOKEN,p_email:g('uMail'),p_name:g('uName'),p_branch:g('uBranch'),p_role:d.querySelector('#uRole').value,p_password:g('uPass')});
+      const r=await rpc('inst_add_user',{p_token:TOKEN,p_email:g('uMail'),p_name:g('uName'),p_phone:g('uPhone'),p_branch:g('uBranch'),p_role:'staff',p_password:g('uPass')});
       const pr=await rpc('inst_set_perms',{p_token:TOKEN,p_id:r.user.id,p_perms:readPerms(d)});r.user=pr.user;
       USERS=USERS.concat([r.user]);d.remove();
-      modal(`<h3>اتضاف الموظف</h3><div class="sub">ابعتله البيانات دي وخلّيه يغيّر كلمة السر بعد أول دخول.</div>
-      <div class="card" style="margin-top:10px"><div class="sub">البريد</div><b dir="ltr">${esc(r.user.email)}</b><div class="sub" style="margin-top:8px">كلمة السر</div><b dir="ltr" style="font-size:22px">${esc(r.password)}</b></div>
-      <button class="btn2" id="okU" style="width:100%">تمام</button>`).querySelector('#okU').onclick=e=>e.target.closest('.modal').remove();
+      modal('<h3>اتضاف المستخدم</h3><div class="sub">ابعتله البيانات دي وخلّيه يغيّر كلمة السر بعد أول دخول.</div>'+
+      '<div class="card" style="margin-top:10px"><div class="sub">التليفون</div><b dir="ltr">'+esc(r.user.phone||'')+'</b>'+
+      (r.user.email?'<div class="sub" style="margin-top:8px">الإيميل</div><b dir="ltr">'+esc(r.user.email)+'</b>':'')+
+      '<div class="sub" style="margin-top:8px">كلمة السر</div><b dir="ltr" style="font-size:22px">'+esc(r.password)+'</b></div>'+
+      '<button class="btn2" id="okU" style="width:100%">تمام</button>').querySelector('#okU').onclick=e=>e.target.closest('.modal').remove();
       render();
     }catch(e){d.querySelector('#uErr').textContent=e.message}
   };
 }
 function editUserModal(u){
-  const d=modal(`<h3>تعديل ${esc(u.name)}</h3>
-  <label class="f">الاسم</label><input class="in sm" id="eName" value="${esc(u.name)}">
-  <label class="f">الفرع</label><input class="in sm" id="eBranch" list="brList2" value="${esc(u.branch||'')}"><datalist id="brList2">${BRANCHES.map(b=>`<option>${esc(b)}</option>`).join('')}</datalist>
-  <label class="f">الصلاحية</label><select class="in sm" id="eRole"><option value="staff" ${u.role==='staff'?'selected':''}>موظف</option><option value="admin" ${u.role==='admin'?'selected':''}>صاحب المعرض</option></select>
-  <label class="f">كلمة سر جديدة (سيبها فاضية لو مش عايز تغيّرها)</label><input class="in sm" id="ePass" dir="ltr">
-  <div class="f">الصلاحيات</div><div class="sub" style="margin-bottom:2px">علّم أو شيل أي صلاحية في أي وقت.</div>${permGridHtml(u.perms)}
-  <div class="err" id="eErr"></div>
-  <div class="row" style="gap:10px;margin-top:10px"><button class="btn" id="eSave" style="flex:2">حفظ</button><button class="btn2" id="eStop" style="flex:1;color:var(--bad)">${u.active?'إيقاف':'تشغيل'}</button></div>`);
+  const d=modal('<h3>تعديل '+esc(u.name)+'</h3>'+
+  '<label class="f">الاسم</label><input class="in sm" id="eName" value="'+esc(u.name)+'">'+
+  '<label class="f">التليفون</label><input class="in sm" id="ePhone" dir="ltr" inputmode="tel" value="'+esc(u.phone||'')+'">'+
+  '<label class="f">الفرع</label><input class="in sm" id="eBranch" list="brList2" value="'+esc(u.branch||'')+'"><datalist id="brList2">'+BRANCHES.map(b=>'<option>'+esc(b)+'</option>').join('')+'</datalist>'+
+  '<label class="f">كلمة سر جديدة (سيبها فاضية لو مش عايز تغيّرها)</label><input class="in sm" id="ePass" dir="ltr">'+
+  '<div class="f">الصلاحيات</div><div class="sub" style="margin-bottom:2px">علّم أو شيل أي صلاحية في أي وقت.</div>'+permGridHtml(u.perms)+
+  '<div class="err" id="eErr"></div>'+
+  '<div class="row" style="gap:10px;margin-top:10px"><button class="btn" id="eSave" style="flex:2">حفظ</button><button class="btn2" id="eStop" style="flex:1;color:var(--bad)">'+(u.active?'إيقاف':'تشغيل')+'</button></div>');
   d.querySelector('#eSave').onclick=async()=>{
     try{
-      const r=await rpc('inst_update_user',{p_token:TOKEN,p_id:u.id,p_name:d.querySelector('#eName').value.trim(),p_branch:d.querySelector('#eBranch').value.trim(),p_role:d.querySelector('#eRole').value,p_active:u.active,p_password:d.querySelector('#ePass').value});
+      const r=await rpc('inst_update_user',{p_token:TOKEN,p_id:u.id,p_name:d.querySelector('#eName').value.trim(),p_phone:d.querySelector('#ePhone').value.trim(),p_branch:d.querySelector('#eBranch').value.trim(),p_role:'staff',p_active:u.active,p_password:d.querySelector('#ePass').value});
       const pr=await rpc('inst_set_perms',{p_token:TOKEN,p_id:r.user.id,p_perms:readPerms(d)});USERS=USERS.map(x=>x.id===pr.user.id?Object.assign(x,pr.user):x);d.remove();render();toast('اتحفظ');
     }catch(e){d.querySelector('#eErr').textContent=e.message}
   };
   d.querySelector('#eStop').onclick=async()=>{
     try{
-      const r=await rpc('inst_update_user',{p_token:TOKEN,p_id:u.id,p_name:u.name,p_branch:u.branch,p_role:u.role,p_active:!u.active,p_password:''});
+      const r=await rpc('inst_update_user',{p_token:TOKEN,p_id:u.id,p_name:u.name,p_phone:u.phone||'',p_branch:u.branch||'',p_role:'staff',p_active:!u.active,p_password:''});
       USERS=USERS.map(x=>x.id===r.user.id?Object.assign(x,r.user):x);d.remove();render();
     }catch(e){d.querySelector('#eErr').textContent=e.message}
   };
@@ -2343,7 +2361,7 @@ function rptBuild(R){
   return {html:html,shown:Math.min(n,R.late.length)};
 }
 function vReport(){
-  if(!can('customers','view'))return '<div class="empty">مالكش صلاحية تشوف التقرير.</div>';
+  if(!can('reports','view'))return '<div class="empty">مالكش صلاحية تشوف التقارير.</div>';
   const ms=rptMonthList(),brs=rptBranchList();
   if(!RPT.ym)RPT.ym=ms[0].v;
   if(!isAdmin())RPT.br=brs[0]||'all';
@@ -2476,6 +2494,9 @@ function bind(h){
   }else if(h.startsWith('#/admin')){
     const au=$('#addUser');if(au)au.onclick=addUserModal;
     $$('[data-eu]').forEach(b=>b.onclick=()=>{const u=USERS.find(x=>x.id===b.dataset.eu);if(u)editUserModal(u)});
+    $$('[data-du]').forEach(b=>b.onclick=async()=>{const u=USERS.find(x=>x.id===b.dataset.du);if(!u)return;
+      if(!confirm('تشيل حساب '+u.name+' خالص؟'))return;
+      try{await rpc('inst_delete_user',{p_token:TOKEN,p_id:u.id});USERS=USERS.filter(x=>x.id!==u.id);render();toast('اتشال الحساب')}catch(e){toast(e.message)}});
     const ex=$('#expBtn');if(ex)ex.onclick=exportBackup;
     const im=$('#impBtn');if(im)im.onclick=()=>{const f=$('#impFile');if(f)f.click()};
     const fi=$('#impFile');if(fi)fi.onchange=()=>{if(fi.files&&fi.files[0])importBackup(fi.files[0])};
