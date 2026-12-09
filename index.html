@@ -541,7 +541,39 @@ function priceMismatch(c){
   if(Math.abs(t-s)<0.5)return '';
   return 'إجمالي تمن السيارة اللي انت كتبته '+fmt(t)+' ج.م، وسعر البيع المحسوب (سعر العربية + الفايدة) '+fmt(s)+' ج.م — الرقمين مختلفين. الورقة هتطبع رقمك، والقسط محسوب على السعر المحسوب. راجعهم قبل الطباعة.';
 }
-const PRINT_DEF={size:'A4',orient:'portrait',margin:0,fit:true,scale:100,bw:false};
+const PRINT_DEF={size:'A4',orient:'portrait',margin:0,fit:true,scale:100,bw:false,font:'large'};
+const FS_LEVELS={normal:1,large:1.2,xl:1.4};
+/* حجم الخط: كل ورقة بتكبّر لحد الحجم المطلوب، ولو مش هتفضل في صفحة واحدة بتصغّر لأكبر حجم ينفع (ورقة لكل صفحة بتفضل زي ما هي) */
+function applyFont(dd,o){
+  const res={asked:FS_LEVELS[o.font]||1,min:1,shrunk:0};
+  try{
+    const k=res.asked;
+    const old=dd.getElementById('fsx');if(old)old.remove();
+    const els=[].slice.call(dd.querySelectorAll('.doc, .note'));
+    els.forEach(function(d){d.style.removeProperty('--m')});
+    if(k<=1.0001)return res;
+    let css='';
+    [].slice.call(dd.querySelectorAll('style')).forEach(function(st){css+=st.textContent+'\n'});
+    css=css.replace(/font-size:([\d.]+)px/g,function(a,n){return 'font-size:calc('+n+'px * var(--m,1))'});
+    css+='.doc .p{line-height:calc(2.05 - (var(--m,1) - 1)*1.3)}.doc{line-height:calc(1.85 - (var(--m,1) - 1)*0.9)}.nt-body{line-height:calc(2.2 - (var(--m,1) - 1)*1.2)}.nt-line{margin:calc(3mm - (var(--m,1) - 1)*3mm) 0}';
+    const st=dd.createElement('style');st.id='fsx';st.textContent=css;dd.head.appendChild(st);
+    const mm=3.7795275591;
+    function fits(d){
+      if(d.classList.contains('doc'))return d.offsetHeight<=296*mm+1;
+      const body=d.querySelector('.nt-body'),foot=d.querySelector('.nt-foot');
+      if(!body||!foot)return d.scrollHeight<=d.clientHeight+1;
+      return body.offsetTop+body.offsetHeight<=foot.offsetTop-2*mm;
+    }
+    els.forEach(function(d){
+      let m=k;
+      d.style.setProperty('--m',String(m));
+      while(m>1.0001&&!fits(d)){m=Math.max(1,Math.round((m-0.02)*100)/100);d.style.setProperty('--m',String(m))}
+      if(m<k-0.001)res.shrunk++;
+      d.setAttribute('data-fm',String(m));
+    });
+  }catch(e){}
+  return res;
+}
 function printOpts(){try{return Object.assign({},PRINT_DEF,JSON.parse(localStorage.getItem('paperPrintOpts')||'{}'))}catch(e){return Object.assign({},PRINT_DEF)}}
 function savePrintOpts(o){try{localStorage.setItem('paperPrintOpts',JSON.stringify(o))}catch(e){}}
 function printOptsFor(o){
@@ -583,6 +615,7 @@ function printOptsBar(o,onChange){
     sel('poSize','مقاس:',[['A4','A4'],['A5','A5']],o.size)+
     sel('poOrient','الاتجاه:',[['portrait','رأسي'],['landscape','أفقي']],o.orient)+
     sel('poMargin','الهامش:',[[0,'0 مم'],[5,'5 مم'],[10,'10 مم']],o.margin)+
+    sel('poFont','حجم الخط:',[['normal','عادي'],['large','كبير'],['xl','أكبر']],o.font||'large')+
     '<label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="poFit"'+(o.fit?' checked':'')+'> في صفحة واحدة</label>'+
     '<label style="display:flex;gap:4px;align-items:center">نسبة %<input id="poScale" type="number" min="40" max="160" step="5" value="'+(o.scale||100)+'"'+(o.fit?' disabled':'')+' style="width:64px;background:#222;color:#eee;border:1px solid #3a3a3a;border-radius:6px;padding:3px 6px"></label>'+
     '<label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="poBw"'+(o.bw?' checked':'')+'> أبيض وأسود</label>'+
@@ -594,11 +627,12 @@ function printOptsBar(o,onChange){
     o.fit=wrap.querySelector('#poFit').checked;
     o.scale=Number(wrap.querySelector('#poScale').value)||100;
     o.bw=wrap.querySelector('#poBw').checked;
+    o.font=wrap.querySelector('#poFont').value;
     wrap.querySelector('#poScale').disabled=o.fit;
     savePrintOpts(o);
     onChange(o);
   }
-  ['#poSize','#poOrient','#poMargin','#poFit','#poScale','#poBw'].forEach(function(id){
+  ['#poSize','#poOrient','#poMargin','#poFont','#poFit','#poScale','#poBw'].forEach(function(id){
     const el=wrap.querySelector(id);
     el.addEventListener('change',cur);
     if(id==='#poScale')el.addEventListener('input',cur);
@@ -616,6 +650,7 @@ function printHtml(html,poIn){
   setTimeout(function(){
     try{
       const dd=f.contentWindow.document;
+      applyFont(dd,po);
       dd.documentElement.style.zoom=fitZoom(po,dd).toFixed(4);
       if(po.bw)dd.documentElement.style.filter='grayscale(1)';
       f.contentWindow.focus();f.contentWindow.print();
@@ -653,11 +688,12 @@ function openDocPreview(o){
   function applyPo(){
     try{
       const dd=f.contentDocument; if(!dd||!dd.documentElement)return;
+      const fr=applyFont(dd,po);
       const fz=fitZoom(po,dd);
       dd.documentElement.style.zoom=(z*fz).toFixed(4);
       dd.documentElement.style.filter=po.bw?'grayscale(1)':'';
       const nt=optRow.querySelector('#poNote');
-      if(nt)nt.textContent='الورقة: '+po.size+' '+(po.orient==='landscape'?'أفقي':'رأسي')+' · هامش '+po.margin+' مم · '+(po.fit?'في صفحة واحدة ('+Math.round(fz*100)+'%)':'نسبة '+po.scale+'%')+(po.bw?' · أبيض وأسود':'');
+      if(nt)nt.textContent='الورقة: '+po.size+' '+(po.orient==='landscape'?'أفقي':'رأسي')+' · هامش '+po.margin+' مم · '+(po.fit?'في صفحة واحدة ('+Math.round(fz*100)+'%)':'نسبة '+po.scale+'%')+(po.bw?' · أبيض وأسود':'')+(po.font&&po.font!=='normal'?' · خط '+(po.font==='xl'?'أكبر':'كبير')+(fr.shrunk?' (فيه '+fr.shrunk+' ورقة اتصغّر خطها شوية عشان تفضل في صفحة واحدة)':''):'');
     }catch(e){}
   }
   f.onload=function(){
