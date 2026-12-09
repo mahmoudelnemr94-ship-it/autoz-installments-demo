@@ -1819,8 +1819,9 @@ function vKhaled(){
   if(s==='stock')return vKzStock();
   if(s==='acc')return vKzAcc();
   if(s==='hr')return vKzHr();
+  if(s==='live')return vKzLive();
   if(s){return '<div class="card"><div class="lbl">قريباً</div><div class="nm">'+esc((KZ_SECS.find(x=>x[0]===s)||['','القسم'])[1])+'</div><div class="sub" style="margin-top:6px">القسم ده لسه بيتجهز وهيظهر هنا.</div></div>'}
-  return '<div class="sub" style="margin:2px 2px 12px">اختار القسم</div>'+KZ_SECS.map(function(x){return '<button class="kzhub" data-kz="'+x[0]+'">'+(x[0]==='crm'||x[0]==='stock'||x[0]==='acc'||x[0]==='hr'?'':'<i>قريباً</i>')+'<b>'+esc(x[1])+'</b><span>'+esc(x[2])+'</span></button>'}).join('');
+  return '<div class="sub" style="margin:2px 2px 12px">اختار القسم</div>'+KZ_SECS.map(function(x){return '<button class="kzhub" data-kz="'+x[0]+'">'+(x[0]==='crm'||x[0]==='stock'||x[0]==='acc'||x[0]==='hr'||x[0]==='live'?'':'<i>قريباً</i>')+'<b>'+esc(x[1])+'</b><span>'+esc(x[2])+'</span></button>'}).join('');
 }
 function kzSales(ym,br){
   return S.customers.filter(function(c){return c.saleDate&&String(c.saleDate).slice(0,7)===ym&&(br==='all'||c.branch===br)});
@@ -1887,6 +1888,7 @@ function kzBind(){
   if(kzSub()==='stock'){kzBindStock();return}
   if(kzSub()==='acc'){kzBindAcc();return}
   if(kzSub()==='hr'){kzBindHr();return}
+  if(kzSub()==='live'){kzBindLive();return}
   const $=s=>app.querySelector(s),$$=s=>app.querySelectorAll(s);
   $$('[data-kz]').forEach(b=>b.onclick=()=>{location.hash='#/khaled/'+b.dataset.kz});
   const m=$('#kzM');if(m)m.onchange=()=>{KZ.ym=m.value;render()};
@@ -2192,6 +2194,52 @@ function kzBindHr(){
   $$('[data-khpe]').forEach(b=>b.onclick=()=>kzPayModal2(b.dataset.khpe));
   $$('[data-khslip]').forEach(b=>b.onclick=()=>openDocPreview({title:'قسيمة مرتب',css:DOC_CSS+REPORT_CSS,paper:{size:'A4',orient:'portrait'},body:kzSlipHtml(b.dataset.khslip),keep:function(){}}));
   const p=$('#khPrint');if(p)p.onclick=()=>openDocPreview({title:'كشف مرتبات '+KZ.hym,css:DOC_CSS+REPORT_CSS,paper:{size:'A4',orient:'portrait'},body:kzSheetHtml(),keep:function(){}});
+}
+/* ---- تقارير لحظية لصاحب الشركة ---- */
+function kzLiveKinds(){const k=[];if(can('customers','view'))k.push('lead');if(can('stock','view'))k.push('car','purchase');if(isAdmin())k.push('emp','pay');return k}
+function kzLiveTick(){
+  if(!(location.hash||'').startsWith('#/khaled/live')){clearInterval(KZ.liveT);KZ.liveT=null;return}
+  if(document.querySelector('.modal')||document.getElementById('pvOv'))return;
+  Promise.all(kzLiveKinds().map(async k=>{try{KZ.data[k]=await rpc('inst_kz_list',{p_token:TOKEN,p_kind:k})}catch(e){}})).then(()=>{KZ.liveAt=new Date();if((location.hash||'').startsWith('#/khaled/live')&&!document.querySelector('.modal')&&!document.getElementById('pvOv'))render()});
+}
+function vKzLive(){
+  if(!can('customers','view')&&!can('expenses','view'))return '<h2>تقارير لحظية</h2><div class="empty">مالكش صلاحية تشوف القسم ده.</div>';
+  const kinds=kzLiveKinds();kinds.forEach(k=>{if(!KZ.data[k]&&!KZ.loading[k]&&!KZ.err[k])kzLoad(k)});
+  if(!KZ.liveT)KZ.liveT=setInterval(kzLiveTick,20000);
+  if(!KZ.liveAt)KZ.liveAt=new Date();
+  const t=todayISO(),ym=t.slice(0,7),lim=iso(new Date(parse(t).getTime()+7*864e5));
+  let A=[];try{A=all()}catch(e){}
+  let collToday=0,collMonth=0,remain=0,lateN=0,lateAmt=0,soon=0,soonAmt=0;const BR={};
+  A.forEach(function(x){const c=x.c,i=x.i,b=c.branch||'—',B=BR[b]=BR[b]||{n:0,coll:0,late:0,rem:0};
+    B.n++;B.rem+=i.remaining;B.late+=i.overdue;remain+=i.remaining;if(i.overdue>0){lateN++;lateAmt+=i.overdue}
+    (c.payments||[]).forEach(function(p){const a=Number(p.amount)||0;if(p.date===t)collToday+=a;if(String(p.date).startsWith(ym)){collMonth+=a;B.coll+=a}});
+    i.items.forEach(function(it){if(it.rem>0&&it.date>=t&&it.date<=lim){soon++;soonAmt+=it.rem}})});
+  let expM=0;if(can('expenses','view'))(S.expenses||[]).forEach(e=>{if(String(e.date).startsWith(ym))expM+=Number(e.amount)||0});
+  const cars=(KZ.data.car||[]).map(x=>x.doc),av=cars.filter(c=>c.status!=='اتباع'),stockVal=av.reduce((a,c)=>a+(Number(c.cost)||0),0);
+  const sold=cars.filter(c=>c.status==='اتباع'&&c.soldDate&&String(c.soldDate).startsWith(ym)).length;
+  const owed=(KZ.data.purchase||[]).reduce((a,x)=>a+Math.max(0,(Number(x.doc.total)||0)-kzPaid(x.doc)),0);
+  const leads=(KZ.data.lead||[]).map(x=>x.doc),openL=leads.filter(l=>l.status!=='اتباع'&&l.status!=='ضاع'),dueL=openL.filter(l=>l.follow&&l.follow<=t).length;
+  const salesM=S.customers.filter(c=>c.saleDate&&String(c.saleDate).startsWith(ym)),salesAmt=salesM.reduce((a,c)=>a+(Number(c.price)||0),0);
+  let payPaid=0,payUn=0;if(isAdmin()){const pm=kzPayMap(ym);kzEmps().filter(e=>e.active!==false).forEach(e=>{const r=kzPayRow(e,pm);if(r.paid)payPaid+=r.net;else payUn+=r.net})}
+  let supPaid=0;(KZ.data.purchase||[]).forEach(x=>{(x.doc.pays||[]).forEach(p=>{if(String(p.date).startsWith(ym))supPaid+=Number(p.amount)||0})});
+  const net=collMonth-expM-(can('stock','view')?supPaid:0)-payPaid;
+  const box=(l,v,c,s)=>'<div><span>'+l+'</span><b'+(c?' style="color:'+c+'"':'')+'>'+v+'</b>'+(s?'<i style="display:block;font-style:normal;font-size:11px;color:var(--mut)">'+s+'</i>':'')+'</div>';
+  const hh=KZ.liveAt.getHours(),mm=pad(KZ.liveAt.getMinutes());
+  const brs=Object.keys(BR).sort();
+  return '<h2>تقارير لحظية</h2><div class="sub" style="margin-bottom:8px">بتتحدّث لوحدها كل 20 ثانية · آخر تحديث '+(hh%12||12)+':'+mm+(hh>=12?' م':' ص')+' <a href="#" id="klNow" style="text-decoration:underline">حدّث دلوقتي</a></div>'+
+  '<div class="card"><div class="lbl">النهارده والشهر ('+MONTHS[Number(ym.slice(5,7))-1]+')</div><div class="kv" style="margin-top:8px">'+
+   box('اتحصّل النهارده',fmt(collToday),'var(--ok,#81c995)')+box('اتحصّل في الشهر',fmt(collMonth))+box('مبيعات الشهر',fmt(salesAmt),'',salesM.length+' عربية')+
+   (can('expenses','view')?box('مصروفات الشهر',fmt(expM),'var(--bad)'):'')+box('صافي الشهر',fmt(net),net<0?'var(--bad)':'var(--ok,#81c995)','بعد المصروفات'+(can('stock','view')?' والموردين':'')+(isAdmin()?' والمرتبات':''))+'</div></div>'+
+  '<div class="card"><div class="lbl">الأقساط</div><div class="kv" style="margin-top:8px">'+box('عملاء متأخرين',lateN,lateN?'var(--bad)':'')+box('إجمالي المتأخرات',fmt(lateAmt),lateAmt?'var(--bad)':'')+box('جاي خلال 7 أيام',soon,'',fmt(soonAmt))+box('إجمالي المتبقي عند العملاء',fmt(remain))+'</div></div>'+
+  (can('stock','view')?'<div class="card"><div class="lbl">المخزون والموردين</div><div class="kv" style="margin-top:8px">'+box('عربيات في المخزن',av.length)+box('تكلفة المخزن',fmt(stockVal))+box('اتباعت الشهر ده',sold)+box('مستحق للموردين',fmt(owed),owed?'var(--bad)':'')+'</div></div>':'')+
+  '<div class="card"><div class="lbl">المبيعات (CRM)</div><div class="kv" style="margin-top:8px">'+box('عملاء محتملين شغالين',openL.length)+box('متابعات جه ميعادها',dueL,dueL?'var(--bad)':'')+'</div></div>'+
+  (isAdmin()?'<div class="card"><div class="lbl">المرتبات</div><div class="kv" style="margin-top:8px">'+box('اتصرف الشهر ده',fmt(payPaid))+box('لسه ماتصرفش',fmt(payUn),payUn?'var(--bad)':'')+'</div></div>':'')+
+  (isAdmin()&&brs.length>1?'<div class="card"><div class="lbl">حسب الفرع</div>'+brs.map(b=>'<div class="kzlead"><div class="t"><span>'+esc(b)+'</span><span class="kzst s2">'+BR[b].n+' عميل</span></div><div class="m">محصّل الشهر '+fmt(BR[b].coll)+' · متأخر '+fmt(BR[b].late)+' · متبقي '+fmt(BR[b].rem)+'</div></div>').join('')+'</div>':'')+
+  '<button class="btn2" id="klRep" style="width:100%">التقرير الشهري للطباعة</button>';
+}
+function kzBindLive(){
+  const n=app.querySelector('#klNow');if(n)n.onclick=function(e){e.preventDefault();kzLiveTick();toast('بيتحدّث…')};
+  const r=app.querySelector('#klRep');if(r)r.onclick=()=>{location.hash='#/report'};
 }
 /* ===== التقرير الشهري (لصاحب الشركة) ===== */
 const REPORT_CSS='.rsum{display:flex;gap:8px;margin:8px 0 4px}'+
