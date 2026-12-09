@@ -914,10 +914,23 @@ function vCust(){
   <div id="list">${custListHtml()}</div>`;
 }
 const sLabel={paid:['اتدفع','s-paid'],late:['متأخر','s-late'],part:['جزئي','s-part'],fut:['لسه','s-fut']};
-function rurl(r){return SUPA.url+'/storage/v1/object/public/inst-receipts/'+String(r.path).split('/').map(encodeURIComponent).join('/')}
+const IMGS={};
+function rurl(r){return IMGS[r.id]||''}
+function loadImgsFor(){
+  const els=[].slice.call(document.querySelectorAll('[data-rimg]'));
+  const ids=els.map(function(e){return e.dataset.rimg}).filter(function(id){return id&&!IMGS[id]});
+  if(!ids.length||!TOKEN)return;
+  rpc('inst_receipt_data',{p_token:TOKEN,p_ids:ids}).then(function(d){
+    Object.keys(d||{}).forEach(function(k){IMGS[k]=d[k]});
+    [].slice.call(document.querySelectorAll('[data-rimg]')).forEach(function(el){
+      const u=IMGS[el.dataset.rimg];
+      if(u){el.src=u;const a=el.closest('a');if(a)a.href=u}
+    });
+  }).catch(function(){});
+}
 function receiptsBlock(c){
   const rc=RECEIPTS.filter(r=>r.customer_id===c.id&&!isIdRow(r));
-  return `<h2>صور الإيصالات (${rc.length})</h2><div class="card"><div class="rgrid">${rc.map(r=>`<div class="rthumb"><a href="${rurl(r)}" target="_blank" rel="noopener"><img src="${rurl(r)}" loading="lazy" alt=""></a><button class="del" data-dr="${r.id}">x</button></div>`).join('')}</div>${rc.length?'':'<div class="sub" style="margin-top:8px">مفيش صور بعد. ارفع صورة الإيصال من الموبايل.</div>'}<button class="up" id="upR">ارفع صور إيصالات</button><input type="file" id="upF" accept="image/*" multiple hidden><div class="prog" id="upP" style="display:none"><i></i></div></div>`;
+  return `<h2>صور الإيصالات (${rc.length})</h2><div class="card"><div class="rgrid">${rc.map(r=>`<div class="rthumb"><a href="${rurl(r)}" target="_blank" rel="noopener"><img src="${rurl(r)}" data-rimg="${r.id}" loading="lazy" alt=""></a><button class="del" data-dr="${r.id}">x</button></div>`).join('')}</div>${rc.length?'':'<div class="sub" style="margin-top:8px">مفيش صور بعد. ارفع صورة الإيصال من الموبايل.</div>'}<button class="up" id="upR">ارفع صور إيصالات</button><input type="file" id="upF" accept="image/*" multiple hidden><div class="prog" id="upP" style="display:none"><i></i></div></div>`;
 }
 function compressImg(file,max,q){
   max=max||1600;q=q||0.72;
@@ -937,12 +950,10 @@ async function uploadReceipts(c,files){
   for(const f of files){
     try{
       const blob=await compressImg(f);
-      const path=c.id+'/'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)+'.jpg';
-      const r=await fetch(SUPA.url+'/storage/v1/object/inst-receipts/'+path,{method:'POST',headers:{'apikey':SUPA.key,'Authorization':'Bearer '+SUPA.key,'Content-Type':'image/jpeg'},body:blob});
-      if(!r.ok)throw new Error('الرفع فشل');
+      const b64=String(await blobToB64(blob)).split(',')[1]||'';
       const id='r'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
-      await rpc('inst_add_receipt',{p_token:TOKEN,p_id:id,p_customer:c.id,p_path:path,p_mime:'image/jpeg',p_size:blob.size,p_label:String(f.name||'').slice(0,80)});
-      RECEIPTS.push({id:id,customer_id:c.id,path:path,mime:'image/jpeg',size_bytes:blob.size,label:f.name,created_at:new Date().toISOString(),deleted:false});
+      await rpc('inst_put_receipt',{p_token:TOKEN,p_id:id,p_customer:c.id,p_b64:b64,p_mime:'image/jpeg',p_label:String(f.name||'').slice(0,80)});
+      RECEIPTS.push({id:id,customer_id:c.id,path:'db:'+id,mime:'image/jpeg',size_bytes:blob.size,label:f.name,created_at:new Date().toISOString(),deleted:false});
       done++;
     }catch(e){failed++}
     if(fill)fill.style.width=Math.round((done+failed)/files.length*100)+'%';
@@ -973,7 +984,7 @@ function idSlot(c,kind,title){
   const rows=RECEIPTS.filter(r=>r.customer_id===c.id&&r.label===ID_LABELS[kind]);
   const upId=kind==='cid'?'upIdC':'upIdG', fiId=kind==='cid'?'upIdFC':'upIdFG';
   return `<div style="margin-top:14px"><div class="row"><span class="lbl">${title}</span><span class="sub">${rows.length?rows.length+' صورة':'مفيش صورة'}</span></div>
-   ${rows.length?`<div class="rgrid">${rows.map(r=>`<div class="rthumb"><a href="${rurl(r)}" target="_blank" rel="noopener"><img src="${rurl(r)}" loading="lazy" alt=""></a><button class="del" data-dr="${r.id}">x</button></div>`).join('')}</div>`:''}
+   ${rows.length?`<div class="rgrid">${rows.map(r=>`<div class="rthumb"><a href="${rurl(r)}" target="_blank" rel="noopener"><img src="${rurl(r)}" data-rimg="${r.id}" loading="lazy" alt=""></a><button class="del" data-dr="${r.id}">x</button></div>`).join('')}</div>`:''}
    <button class="up" id="${upId}">${rows.length?'استبدل أو ضيف صورة':'ارفع صورة البطاقة'}</button>
    <input type="file" id="${fiId}" accept="image/*" multiple hidden></div>`;
 }
@@ -986,12 +997,10 @@ async function uploadImages(c,files,label,max,q){
   for(const f of files){
     try{
       const blob=await compressImg(f,max||1600,q||0.72);
-      const path=c.id+'/'+Date.now().toString(36)+Math.random().toString(36).slice(2,10)+Math.random().toString(36).slice(2,10)+'.jpg';
-      const r=await fetch(SUPA.url+'/storage/v1/object/inst-receipts/'+path,{method:'POST',headers:{'apikey':SUPA.key,'Authorization':'Bearer '+SUPA.key,'Content-Type':'image/jpeg'},body:blob});
-      if(!r.ok)throw new Error('الرفع فشل');
+      const b64=String(await blobToB64(blob)).split(',')[1]||'';
       const id='r'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
-      await rpc('inst_add_receipt',{p_token:TOKEN,p_id:id,p_customer:c.id,p_path:path,p_mime:'image/jpeg',p_size:blob.size,p_label:label});
-      RECEIPTS.push({id:id,customer_id:c.id,path:path,mime:'image/jpeg',size_bytes:blob.size,label:label,created_at:new Date().toISOString(),deleted:false});
+      await rpc('inst_put_receipt',{p_token:TOKEN,p_id:id,p_customer:c.id,p_b64:b64,p_mime:'image/jpeg',p_label:label});
+      RECEIPTS.push({id:id,customer_id:c.id,path:'db:'+id,mime:'image/jpeg',size_bytes:blob.size,label:label,created_at:new Date().toISOString(),deleted:false});
       done++;
     }catch(e){failed++}
   }
@@ -1697,8 +1706,8 @@ async function exportBackup(){
   for(const r of (RECEIPTS||[])){
     var item={id:r.id,customer_id:r.customer_id,path:r.path,mime:r.mime,size_bytes:r.size_bytes,label:r.label,created_at:r.created_at};
     try{
-      var rr=await fetch(recPubUrl(r.path),{cache:'no-store'});
-      if(rr.ok){var bl=await rr.blob();item.data=await blobToB64(bl);okImg++}else{failImg++}
+      if(!IMGS[r.id]){try{var d0=await rpc('inst_receipt_data',{p_token:TOKEN,p_ids:[r.id]});Object.keys(d0||{}).forEach(function(k){IMGS[k]=d0[k]})}catch(e){}}
+      if(IMGS[r.id]){item.data=IMGS[r.id];okImg++}else{failImg++}
     }catch(e){failImg++}
     out.receipts.push(item);n++;
     if(btn)btn.textContent='بيتنزّل… '+n+' صورة';
@@ -1729,11 +1738,8 @@ async function importBackup(file){
     if((RECEIPTS||[]).some(function(x){return x.id===r.id})){done++;continue}
     try{
       var bl=b64ToBlob(r.data,r.mime);
-      var path=r.customer_id+'/'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)+'.jpg';
-      var up=await fetch(SUPA.url+'/storage/v1/object/inst-receipts/'+path,{method:'POST',headers:{'apikey':SUPA.key,'Authorization':'Bearer '+SUPA.key,'Content-Type':'image/jpeg'},body:bl});
-      if(!up.ok)throw new Error('upload');
-      await rpc('inst_add_receipt',{p_token:TOKEN,p_id:r.id,p_customer:r.customer_id,p_path:path,p_mime:r.mime||'image/jpeg',p_size:bl.size,p_label:r.label||null});
-      RECEIPTS.push({id:r.id,customer_id:r.customer_id,path:path,mime:r.mime||'image/jpeg',size_bytes:bl.size,label:r.label,created_at:r.created_at,deleted:false});
+      await rpc('inst_put_receipt',{p_token:TOKEN,p_id:r.id,p_customer:r.customer_id,p_b64:String(r.data).split(',')[1]||'',p_mime:r.mime||'image/jpeg',p_label:r.label||null});
+      RECEIPTS.push({id:r.id,customer_id:r.customer_id,path:'db:'+r.id,mime:r.mime||'image/jpeg',size_bytes:bl.size,label:r.label,created_at:r.created_at,deleted:false});
       done++;
     }catch(e){failed++}
     if((done+failed)%5===0)toast('استرجاع الصور: '+done+' خلصوا');
@@ -1768,6 +1774,7 @@ function render(){
   document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.k===k));
   document.getElementById('backBtn').style.display=h.startsWith('#/customer/')?'':'none';
   bind(h);
+  loadImgsFor();
 }
 function bind(h){
   const $=s=>app.querySelector(s),$$=s=>app.querySelectorAll(s);
