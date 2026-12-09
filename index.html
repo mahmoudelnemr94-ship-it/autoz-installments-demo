@@ -1799,9 +1799,95 @@ function migrateLocal(){
 }
 
 /* ===== قسم م خالد الزايات ===== */
+const KZ={data:{},loading:{},err:{},ym:null,st:'all',q:''};
+const KZ_SECS=[['crm','المبيعات و CRM','عملاء محتملين، متابعات، ومبيعات الشهر'],['stock','المخزون والمشتريات','عربيات المخزن وفواتير الموردين'],['acc','الحسابات والفواتير','فواتير بيع ومصاريف وربح الشهر'],['hr','الموظفين والمرتبات','بيانات الموظفين وكشف المرتبات'],['live','تقارير لحظية','لوحة صاحب الشركة']];
+const KZ_ST=['جديد','متابعة','معاينة','اتباع','ضاع'];
+const KZ_CSS='.kzhub{display:block;width:100%;text-align:right;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:10px;color:inherit;cursor:pointer}.kzhub b{display:block;font-size:19px}.kzhub span{display:block;color:var(--mut);font-size:14px;margin-top:3px}.kzhub i{float:left;font-style:normal;font-size:12px;color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:2px 8px}.kzlead{border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:8px;background:var(--card2)}.kzlead .t{display:flex;justify-content:space-between;gap:8px;font-weight:800;font-size:17px}.kzlead .m{color:var(--mut);font-size:14px;margin-top:4px;line-height:1.7}.kzst{font-size:12px;font-weight:800;border-radius:999px;padding:2px 10px;border:1px solid var(--line);white-space:nowrap}.kzst.s1{color:#8ab4f8}.kzst.s2{color:#f5dd9a}.kzst.s3{color:#c58af9}.kzst.s4{color:#81c995}.kzst.s5{color:#f28b82}.kzlead .a{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}.kzlead .a a,.kzlead .a button{font-size:14px;padding:7px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:inherit;font-weight:700;text-decoration:none;cursor:pointer}.kzlate{color:var(--bad);font-weight:800}';
+(function(){const s=document.createElement('style');s.textContent=KZ_CSS;document.head.appendChild(s)})();
+function kzSub(){const h=location.hash||'';const m=h.match(/^#\/khaled\/(\w+)/);return m?m[1]:''}
+async function kzLoad(kind){
+  if(KZ.loading[kind])return;KZ.loading[kind]=true;KZ.err[kind]=null;
+  try{KZ.data[kind]=await rpc('inst_kz_list',{p_token:TOKEN,p_kind:kind})}catch(e){KZ.err[kind]=e.message||'مشكلة في التحميل';if(!KZ.data[kind])KZ.data[kind]=[]}
+  KZ.loading[kind]=false;
+  if((location.hash||'').startsWith('#/khaled'))render();
+}
+async function kzSave(kind,id,doc){await rpc('inst_kz_save',{p_token:TOKEN,p_kind:kind,p_id:id,p_doc:doc});const a=KZ.data[kind]=KZ.data[kind]||[];const i=a.findIndex(x=>x.id===id);const row={id:id,branch:doc.branch||'',doc:doc};if(i>=0)a[i]=row;else a.unshift(row)}
+async function kzDel(kind,id){await rpc('inst_kz_del',{p_token:TOKEN,p_kind:kind,p_id:id});KZ.data[kind]=(KZ.data[kind]||[]).filter(x=>x.id!==id)}
 function vKhaled(){
-  return '<div class="card">'+['المبيعات و CRM','الحسابات والفواتير','المخزون والمشتريات','الموظفين والمرتبات','تقارير لحظية ليك كصاحب شركة'].map(function(t){return '<div class="kzl"><svg width="26" height="26" viewBox="0 0 24 24" style="flex:none" aria-hidden="true"><rect x="1" y="1" width="22" height="22" rx="5" fill="#34a853"/><path d="M6 12.5l4 4 8-9" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>'+esc(t)+'</span></div>'}).join('')+
-   '<div class="kzt">من الموبايل أو اللابتوب، وبنعلّم فريقك عليه.</div></div>';
+  const s=kzSub();
+  if(s==='crm')return vKzCrm();
+  if(s){return '<div class="card"><div class="lbl">قريباً</div><div class="nm">'+esc((KZ_SECS.find(x=>x[0]===s)||['','القسم'])[1])+'</div><div class="sub" style="margin-top:6px">القسم ده لسه بيتجهز وهيظهر هنا.</div></div>'}
+  return '<div class="sub" style="margin:2px 2px 12px">اختار القسم</div>'+KZ_SECS.map(function(x){return '<button class="kzhub" data-kz="'+x[0]+'">'+(x[0]==='crm'?'':'<i>قريباً</i>')+'<b>'+esc(x[1])+'</b><span>'+esc(x[2])+'</span></button>'}).join('');
+}
+function kzSales(ym,br){
+  return S.customers.filter(function(c){return c.saleDate&&String(c.saleDate).slice(0,7)===ym&&(br==='all'||c.branch===br)});
+}
+function vKzCrm(){
+  if(!can('customers','view'))return '<div class="empty">مالكش صلاحية تشوف القسم ده.</div>';
+  if(!KZ.data.lead&&!KZ.loading.lead&&!KZ.err.lead)kzLoad('lead');
+  if(!KZ.ym)KZ.ym=todayISO().slice(0,7);
+  const L=(KZ.data.lead||[]).map(x=>Object.assign({id:x.id,branch:x.branch},x.doc)),t=todayISO();
+  const sales=kzSales(KZ.ym,'all'),tot=sales.reduce((a,c)=>a+(Number(c.price)||0),0),dn=sales.reduce((a,c)=>a+(Number(c.down)||0),0);
+  const cnt={};KZ_ST.forEach(s=>cnt[s]=0);L.forEach(l=>{if(cnt[l.status]!=null)cnt[l.status]++});
+  const open=L.filter(l=>l.status!=='اتباع'&&l.status!=='ضاع'),due=open.filter(l=>l.follow&&l.follow<=t).length;
+  let shown=L.filter(l=>KZ.st==='all'||l.status===KZ.st);
+  if(KZ.q){const q=KZ.q;shown=shown.filter(l=>((l.name||'')+' '+(l.phone||'')+' '+(l.car||'')).indexOf(q)>=0)}
+  shown.sort(function(a,b){const ao=(a.status==='اتباع'||a.status==='ضاع')?1:0,bo=(b.status==='اتباع'||b.status==='ضاع')?1:0;if(ao!==bo)return ao-bo;return (a.follow||'9999')<(b.follow||'9999')?-1:1});
+  const ms=[];{const n=new Date();for(let k=0;k<12;k++){const d=new Date(n.getFullYear(),n.getMonth()-k,1);ms.push([d.getFullYear()+'-'+pad(d.getMonth()+1),MONTHS[d.getMonth()]+' '+d.getFullYear()])}}
+  const sorted=sales.slice().sort((a,b)=>a.saleDate<b.saleDate?1:-1).slice(0,8);
+  return '<h2>المبيعات و CRM</h2>'+
+  '<div class="card"><div class="row" style="gap:8px;align-items:center"><div class="lbl" style="flex:1">مبيعات الشهر</div><select class="in sm" id="kzM" style="flex:1;font-size:16px">'+ms.map(m=>'<option value="'+m[0]+'"'+(m[0]===KZ.ym?' selected':'')+'>'+m[1]+'</option>').join('')+'</select></div>'+
+  '<div class="kv" style="margin-top:8px"><div><span>عدد العربيات</span><b>'+sales.length+'</b></div><div><span>إجمالي البيع</span><b>'+fmt(tot)+'</b></div><div><span>مقدمات</span><b>'+fmt(dn)+'</b></div></div>'+
+  (sorted.length?'<div style="margin-top:8px">'+sorted.map(c=>'<div class="m" style="display:flex;justify-content:space-between;gap:8px;font-size:14px;padding:3px 0;border-top:1px solid var(--line)"><span>'+fmtDS(c.saleDate)+' · '+esc(c.name||'')+(c.vehicle&&c.vehicle.model?' · '+esc(c.vehicle.model):'')+'</span><b>'+fmt(Number(c.price)||0)+'</b></div>').join('')+'</div>':'<div class="sub" style="margin-top:6px">مفيش مبيعات مسجلة الشهر ده.</div>')+'</div>'+
+  '<div class="card"><div class="row" style="gap:8px;align-items:center"><div class="lbl" style="flex:1">العملاء المحتملين</div><button class="btn" id="kzNew" style="padding:9px 16px;font-size:16px">+ جديد</button></div>'+
+  (due?'<div class="kzlate" style="margin-top:6px">'+due+' متابعة ميعادها جه أو فات</div>':'')+
+  '<div class="chips" style="margin-top:10px"><div class="chip'+(KZ.st==='all'?' on':'')+'" data-kzf="all">الكل '+L.length+'</div>'+KZ_ST.map(s=>'<div class="chip'+(KZ.st===s?' on':'')+'" data-kzf="'+s+'">'+s+' '+cnt[s]+'</div>').join('')+'</div>'+
+  '<input class="in sm" id="kzQ" placeholder="دوّر بالاسم أو الموبايل أو العربية" value="'+esc(KZ.q)+'" style="font-size:16px;margin-bottom:10px">'+
+  (KZ.err.lead?'<div class="err">'+esc(KZ.err.lead)+'</div>':'')+
+  (KZ.loading.lead&&!KZ.data.lead?'<div class="empty">بيحمّل…</div>':(shown.length?shown.map(function(l){
+    const si=KZ_ST.indexOf(l.status)+1,late=l.follow&&l.follow<=t&&l.status!=='اتباع'&&l.status!=='ضاع',ph=String(l.phone||'').replace(/\D/g,'');
+    return '<div class="kzlead"><div class="t"><span>'+esc(l.name||'')+'</span><span class="kzst s'+si+'">'+esc(l.status||'')+'</span></div>'+
+    '<div class="m">'+(l.car?'عايز: '+esc(l.car)+(l.budget?' · ميزانية '+fmt(Number(l.budget)):'')+'<br>':'')+[l.phone?'<span dir="ltr">'+esc(l.phone)+'</span>':'',l.branch?esc(l.branch):''].filter(Boolean).join(' · ')+(l.follow?'<br><span class="'+(late?'kzlate':'')+'">متابعة: '+fmtSlash(l.follow)+'</span>':'')+(l.notes?'<br>'+esc(l.notes):'')+'</div>'+
+    '<div class="a">'+(ph?'<a href="tel:'+ph+'">اتصال</a><a href="https://wa.me/'+(ph.length===11&&ph[0]==='0'?'2'+ph:ph)+'" target="_blank" rel="noopener">واتساب</a>':'')+(can('customers','edit')?'<button data-kze="'+esc(l.id)+'">تعديل</button>':'')+'</div></div>'}).join(''):'<div class="empty">'+(L.length?'مفيش نتايج.':'لسه مفيش عملاء محتملين. دوس «+ جديد».')+'</div>'))+'</div>';
+}
+function kzLeadModal(id){
+  const cur=id?(KZ.data.lead||[]).find(x=>x.id===id):null,l=cur?Object.assign({branch:cur.branch},cur.doc):{status:'جديد',follow:todayISO(),branch:ME.branch||''};
+  if(id&&!cur)return;
+  if(!can('customers',id?'edit':'add'))return deny();
+  const branches=isAdmin()?(BRANCHES.length?BRANCHES:[...new Set(S.customers.map(c=>c.branch))].filter(Boolean)):[ME.branch].filter(Boolean);
+  const d=modal('<h3>'+(id?'تعديل عميل محتمل':'عميل محتمل جديد')+'</h3>'+
+  '<label class="f" style="margin-top:8px">الاسم</label><input class="in sm" id="klName" value="'+esc(l.name||'')+'">'+
+  '<label class="f">الموبايل</label><input class="in sm" id="klPhone" inputmode="tel" dir="ltr" value="'+esc(l.phone||'')+'">'+
+  '<label class="f">العربية المطلوبة</label><input class="in sm" id="klCar" placeholder="مثال: هايس 2020" value="'+esc(l.car||'')+'">'+
+  '<label class="f">الميزانية (اختياري)</label><input class="in sm" id="klBud" inputmode="decimal" value="'+(l.budget||'')+'">'+
+  '<label class="f">الحالة</label><select class="in sm" id="klSt">'+KZ_ST.map(s=>'<option'+(s===l.status?' selected':'')+'>'+s+'</option>').join('')+'</select>'+
+  '<label class="f">ميعاد المتابعة</label><input class="in sm" type="date" id="klFol" value="'+esc(l.follow||'')+'">'+
+  '<label class="f">الفرع</label>'+(isAdmin()?'<input class="in sm" id="klBr" list="klBrL" value="'+esc(l.branch||'')+'"><datalist id="klBrL">'+branches.map(b=>'<option>'+esc(b)+'</option>').join('')+'</datalist>':'<select class="in sm" id="klBr">'+branches.map(b=>'<option>'+esc(b)+'</option>').join('')+'</select>')+
+  '<label class="f">ملاحظات</label><input class="in sm" id="klNotes" value="'+esc(l.notes||'')+'">'+
+  '<div class="err" id="klErr"></div><div class="row" style="margin-top:10px;gap:10px"><button class="btn" id="klSave" style="flex:2">حفظ</button><button class="btn2" id="klCancel" style="flex:1">إلغاء</button></div>'+
+  (id&&can('customers','del')?'<button class="btn2" id="klDel" style="margin-top:10px;width:100%;color:var(--bad)">مسح العميل المحتمل</button>':''));
+  const g=k=>d.querySelector('#'+k).value.trim(),E=d.querySelector('#klErr');
+  d.querySelector('#klCancel').onclick=()=>d.remove();
+  d.querySelector('#klSave').onclick=async function(){
+    const name=g('klName'),phone=g('klPhone');
+    if(name.length<2){E.textContent='اكتب الاسم';return}
+    if(phone&&phone.replace(/\D/g,'').length<8){E.textContent='راجع رقم الموبايل';return}
+    const bud=g('klBud')?toNum(g('klBud')):0;if(g('klBud')&&!(bud>=0)){E.textContent='راجع الميزانية';return}
+    const fol=g('klFol');if(fol&&!/^\d{4}-\d\d-\d\d$/.test(fol)){E.textContent='راجع تاريخ المتابعة';return}
+    const doc={name:name,phone:phone,car:g('klCar'),budget:bud||0,status:g('klSt'),follow:fol,branch:g('klBr'),notes:g('klNotes'),created:(cur&&cur.doc.created)||todayISO()};
+    this.disabled=true;E.textContent='';
+    try{await kzSave('lead',id||('l'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)),doc);d.remove();render();toast('اتحفظ')}catch(e){this.disabled=false;E.textContent=e.message||'ما اتحفظش'}
+  };
+  const del=d.querySelector('#klDel');if(del)del.onclick=async function(){if(!confirm('تمسح العميل المحتمل ده؟'))return;try{await kzDel('lead',id);d.remove();render();toast('اتمسح')}catch(e){E.textContent=e.message||'ما اتمسحش'}};
+}
+function kzBind(){
+  const $=s=>app.querySelector(s),$$=s=>app.querySelectorAll(s);
+  $$('[data-kz]').forEach(b=>b.onclick=()=>{location.hash='#/khaled/'+b.dataset.kz});
+  const m=$('#kzM');if(m)m.onchange=()=>{KZ.ym=m.value;render()};
+  $$('[data-kzf]').forEach(c=>c.onclick=()=>{KZ.st=c.dataset.kzf;render()});
+  const n=$('#kzNew');if(n)n.onclick=()=>kzLeadModal(null);
+  $$('[data-kze]').forEach(b=>b.onclick=()=>kzLeadModal(b.dataset.kze));
+  const q=$('#kzQ');if(q)q.oninput=function(){KZ.q=q.value.trim();const p=q.selectionStart;render();const q2=app.querySelector('#kzQ');if(q2){q2.focus();try{q2.setSelectionRange(p,p)}catch(e){}}};
 }
 /* ===== التقرير الشهري (لصاحب الشركة) ===== */
 const REPORT_CSS='.rsum{display:flex;gap:8px;margin:8px 0 4px}'+
@@ -1943,13 +2029,14 @@ function render(){
   else html=vHome();
   app.innerHTML=html;updateMeChip();applyPerms();
   document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.k===k));
-  document.getElementById('backBtn').style.display=(h.startsWith('#/customer/')||h.startsWith('#/report'))?'':'none';
+  document.getElementById('backBtn').style.display=(h.startsWith('#/customer/')||h.startsWith('#/report')||/^#\/khaled\/\w/.test(h))?'':'none';
   bind(h);
   loadImgsFor();
 }
 function bind(h){
   const $=s=>app.querySelector(s),$$=s=>app.querySelectorAll(s);
-  if(h.startsWith('#/report')){
+  if(h.startsWith('#/khaled')){kzBind()}
+  else if(h.startsWith('#/report')){
     const m=$('#rpM'),b=$('#rpB'),g=$('#rpGo');
     if(m)m.onchange=function(){RPT.ym=m.value;render()};
     if(b)b.onchange=function(){RPT.br=b.value;render()};
@@ -2046,7 +2133,7 @@ function bind(h){
     $$('[data-cost]').forEach(inp=>inp.onchange=()=>{const c=S.customers.find(x=>x.id===inp.dataset.cost);const v=inp.value.trim();c.vehicle.cost=v===''?null:toNum(v);if(v!==''&&!(c.vehicle.cost>=0))c.vehicle.cost=null;save();const y=window.scrollY;render();window.scrollTo(0,y)});
   }
 }
-document.getElementById('backBtn').onclick=()=>{location.hash=location.hash.startsWith('#/report')?'#/':'#/customers'};
+document.getElementById('backBtn').onclick=()=>{location.hash=location.hash.startsWith('#/report')?'#/':(location.hash.startsWith('#/khaled')?'#/khaled':'#/customers')};
 document.getElementById('meBtn').onclick=meMenu;
 window.addEventListener('online',()=>{if(TOKEN){NODATA=false;enterApp()}});
 window.addEventListener('hashchange',()=>{if(!TOKEN)return;render();window.scrollTo(0,0)});
