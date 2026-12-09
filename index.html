@@ -192,7 +192,7 @@ const DIRTY=new Set();
 window.addEventListener('beforeunload',function(e){if(DIRTY.size){e.preventDefault();e.returnValue='فيه خانات مش متحفظة';return e.returnValue}});
 let ALLC=null,flushing=false,needFlush=false,retryTimer=null,pollTimer=null;
 let NETMSG=null,NODATA=false,SAFE=false;
-const PERM_AREAS=[['customers','العملاء'],['payments','الدفعات'],['cheques','الشيكات'],['expenses','المصروفات'],['receipts','صور الإيصالات']];
+const PERM_AREAS=[['customers','العملاء'],['payments','الدفعات'],['cheques','الشيكات'],['expenses','المصروفات'],['receipts','صور الإيصالات'],['stock','المخزون والمشتريات']];
 const PERM_ACTS=[['view','عرض'],['add','إضافة'],['edit','تعديل'],['del','حذف']];
 const DEFAULT_PERMS={customers:{view:true,add:true,edit:false,del:false},payments:{view:true,add:true,edit:false,del:false},cheques:{view:true,add:false,edit:false,del:false},expenses:{view:true,add:false,edit:false,del:false},receipts:{view:true,add:true,edit:false,del:false}};
 function can(area,act){if(!ME)return false;if(ME.role==='admin')return true;const p=(ME.perms||{})[area]||{};return p[act]===true}
@@ -1816,8 +1816,9 @@ async function kzDel(kind,id){await rpc('inst_kz_del',{p_token:TOKEN,p_kind:kind
 function vKhaled(){
   const s=kzSub();
   if(s==='crm')return vKzCrm();
+  if(s==='stock')return vKzStock();
   if(s){return '<div class="card"><div class="lbl">قريباً</div><div class="nm">'+esc((KZ_SECS.find(x=>x[0]===s)||['','القسم'])[1])+'</div><div class="sub" style="margin-top:6px">القسم ده لسه بيتجهز وهيظهر هنا.</div></div>'}
-  return '<div class="sub" style="margin:2px 2px 12px">اختار القسم</div>'+KZ_SECS.map(function(x){return '<button class="kzhub" data-kz="'+x[0]+'">'+(x[0]==='crm'?'':'<i>قريباً</i>')+'<b>'+esc(x[1])+'</b><span>'+esc(x[2])+'</span></button>'}).join('');
+  return '<div class="sub" style="margin:2px 2px 12px">اختار القسم</div>'+KZ_SECS.map(function(x){return '<button class="kzhub" data-kz="'+x[0]+'">'+(x[0]==='crm'||x[0]==='stock'?'':'<i>قريباً</i>')+'<b>'+esc(x[1])+'</b><span>'+esc(x[2])+'</span></button>'}).join('');
 }
 function kzSales(ym,br){
   return S.customers.filter(function(c){return c.saleDate&&String(c.saleDate).slice(0,7)===ym&&(br==='all'||c.branch===br)});
@@ -1881,6 +1882,7 @@ function kzLeadModal(id){
   const del=d.querySelector('#klDel');if(del)del.onclick=async function(){if(!confirm('تمسح العميل المحتمل ده؟'))return;try{await kzDel('lead',id);d.remove();render();toast('اتمسح')}catch(e){E.textContent=e.message||'ما اتمسحش'}};
 }
 function kzBind(){
+  if(kzSub()==='stock'){kzBindStock();return}
   const $=s=>app.querySelector(s),$$=s=>app.querySelectorAll(s);
   $$('[data-kz]').forEach(b=>b.onclick=()=>{location.hash='#/khaled/'+b.dataset.kz});
   const m=$('#kzM');if(m)m.onchange=()=>{KZ.ym=m.value;render()};
@@ -1888,6 +1890,139 @@ function kzBind(){
   const n=$('#kzNew');if(n)n.onclick=()=>kzLeadModal(null);
   $$('[data-kze]').forEach(b=>b.onclick=()=>kzLeadModal(b.dataset.kze));
   const q=$('#kzQ');if(q)q.oninput=function(){KZ.q=q.value.trim();const p=q.selectionStart;render();const q2=app.querySelector('#kzQ');if(q2){q2.focus();try{q2.setSelectionRange(p,p)}catch(e){}}};
+}
+/* ---- المخزون والمشتريات ---- */
+const KZ_CAR_ST=['متاح','محجوز','اتباع'];
+function kzStockTab(){return KZ.stab||'car'}
+function vKzStock(){
+  if(!can('stock','view'))return '<h2>المخزون والمشتريات</h2><div class="empty">مالكش صلاحية تشوف القسم ده. كلم صاحب المعرض.</div>';
+  ['car','purchase'].forEach(k=>{if(!KZ.data[k]&&!KZ.loading[k]&&!KZ.err[k])kzLoad(k)});
+  const cars=(KZ.data.car||[]).map(x=>Object.assign({id:x.id,branch:x.branch},x.doc)),pur=(KZ.data.purchase||[]).map(x=>Object.assign({id:x.id,branch:x.branch},x.doc));
+  const av=cars.filter(c=>c.status!=='اتباع'),val=av.reduce((a,c)=>a+(Number(c.cost)||0),0),owed=pur.reduce((a,p)=>a+Math.max(0,(Number(p.total)||0)-kzPaid(p)),0);
+  const tab=kzStockTab(),loading=(KZ.loading.car||KZ.loading.purchase)&&!(KZ.data.car&&KZ.data.purchase);
+  let body='';
+  if(tab==='car'){
+    let sh=cars.filter(c=>KZ.cst==null||KZ.cst==='all'||c.status===KZ.cst);
+    if(KZ.cq){sh=sh.filter(c=>((c.model||'')+' '+(c.vin||'')+' '+(c.engine||'')+' '+(c.supplier||'')+' '+(c.color||'')).indexOf(KZ.cq)>=0)}
+    const cnt={};KZ_CAR_ST.forEach(s=>cnt[s]=cars.filter(c=>c.status===s).length);
+    body='<div class="row" style="gap:8px;align-items:center;margin-bottom:8px"><div class="lbl" style="flex:1">عربيات المخزن</div>'+(can('stock','add')?'<button class="btn" id="kzCarNew" style="padding:9px 16px;font-size:16px">+ عربية</button>':'')+'</div>'+
+    '<div class="chips"><div class="chip'+((KZ.cst||'all')==='all'?' on':'')+'" data-kzcs="all">الكل '+cars.length+'</div>'+KZ_CAR_ST.map(s=>'<div class="chip'+(KZ.cst===s?' on':'')+'" data-kzcs="'+s+'">'+s+' '+cnt[s]+'</div>').join('')+'</div>'+
+    '<input class="in sm" id="kzCq" placeholder="دوّر بالموديل أو الشاسيه أو الماتور أو المورد" value="'+esc(KZ.cq||'')+'" style="font-size:16px;margin-bottom:10px">'+
+    (sh.length?sh.map(function(c){const si=KZ_CAR_ST.indexOf(c.status)+1,mg=(Number(c.price)||0)&&(Number(c.cost)||0)?(Number(c.price)-Number(c.cost)):null;
+      return '<div class="kzlead"><div class="t"><span>'+esc(c.model||'')+(c.year?' '+esc(c.year):'')+'</span><span class="kzst s'+(si===1?4:si===2?2:5)+'">'+esc(c.status||'')+'</span></div>'+
+      '<div class="m">'+[c.kind?esc(c.kind):'',c.color?esc(c.color):'',c.branch?esc(c.branch):''].filter(Boolean).join(' · ')+
+      (c.vin?'<br>شاسيه: <span dir="ltr">'+esc(c.vin)+'</span>':'')+(c.engine?'<br>ماتور: <span dir="ltr">'+esc(c.engine)+'</span>':'')+
+      (c.supplier?'<br>المورد: '+esc(c.supplier):'')+'<br>التكلفة: '+fmt(Number(c.cost)||0)+(Number(c.price)?' · سعر البيع: '+fmt(Number(c.price)):'')+(mg!=null?' · ربح متوقع: '+fmt(mg):'')+
+      (c.status==='اتباع'&&c.soldTo?'<br>اتباعت لـ: '+esc(kzCustName(c.soldTo))+(c.soldDate?' · '+fmtSlash(c.soldDate):''):'')+(c.notes?'<br>'+esc(c.notes):'')+'</div>'+
+      (can('stock','edit')?'<div class="a"><button data-kzce="'+esc(c.id)+'">تعديل</button></div>':'')+'</div>'}).join(''):'<div class="empty">'+(cars.length?'مفيش نتايج.':(loading?'بيحمّل…':'لسه مفيش عربيات في المخزن. دوس «+ عربية».'))+'</div>');
+  }else{
+    const sh=pur.slice().sort((a,b)=>(b.date||'')<(a.date||'')?-1:1);
+    body='<div class="row" style="gap:8px;align-items:center;margin-bottom:8px"><div class="lbl" style="flex:1">فواتير الموردين</div>'+(can('stock','add')?'<button class="btn" id="kzPurNew" style="padding:9px 16px;font-size:16px">+ فاتورة</button>':'')+'</div>'+
+    (sh.length?sh.map(function(p){const paid=kzPaid(p),rem=Math.max(0,(Number(p.total)||0)-paid);
+      return '<div class="kzlead"><div class="t"><span>'+esc(p.supplier||'')+'</span><span class="kzst s'+(rem>0?5:4)+'">'+(rem>0?'باقي '+fmt(rem):'مسدد')+'</span></div>'+
+      '<div class="m">'+(p.date?fmtSlash(p.date):'')+(p.invoiceNo?' · فاتورة '+esc(p.invoiceNo):'')+(p.branch?' · '+esc(p.branch):'')+'<br>الإجمالي: '+fmt(Number(p.total)||0)+' · المدفوع: '+fmt(paid)+(p.items?'<br>'+esc(p.items):'')+'</div>'+
+      '<div class="a">'+(rem>0&&can('stock','edit')?'<button data-kzpp="'+esc(p.id)+'">سداد دفعة</button>':'')+(can('stock','edit')?'<button data-kzpe="'+esc(p.id)+'">تعديل</button>':'')+'</div></div>'}).join(''):'<div class="empty">'+(loading?'بيحمّل…':'لسه مفيش فواتير. دوس «+ فاتورة».')+'</div>');
+  }
+  const err=KZ.err.car||KZ.err.purchase;
+  return '<h2>المخزون والمشتريات</h2><div class="card"><div class="kv"><div><span>عربيات في المخزن</span><b>'+av.length+'</b></div><div><span>تكلفة المخزن</span><b>'+fmt(val)+'</b></div><div><span>مستحق للموردين</span><b style="color:'+(owed>0?'var(--bad)':'inherit')+'">'+fmt(owed)+'</b></div></div></div>'+
+  '<div class="chips"><div class="chip'+(tab==='car'?' on':'')+'" data-kzst="car">العربيات</div><div class="chip'+(tab==='purchase'?' on':'')+'" data-kzst="purchase">فواتير الموردين</div></div>'+
+  (err?'<div class="err">'+esc(err)+'</div>':'')+'<div class="card">'+body+'</div>';
+}
+function kzPaid(p){return (p.pays||[]).reduce((a,x)=>a+(Number(x.amount)||0),0)}
+function kzCustName(id){const c=S.customers.find(x=>x.id===id);return c?c.name:'(عميل محذوف)'}
+function kzBranchField(id,cur){
+  const branches=isAdmin()?(BRANCHES.length?BRANCHES:[...new Set(S.customers.map(c=>c.branch))].filter(Boolean)):[ME.branch].filter(Boolean);
+  return '<label class="f">الفرع</label>'+(isAdmin()?'<input class="in sm" id="'+id+'" list="'+id+'L" value="'+esc(cur||'')+'"><datalist id="'+id+'L">'+branches.map(b=>'<option>'+esc(b)+'</option>').join('')+'</datalist>':'<select class="in sm" id="'+id+'">'+branches.map(b=>'<option>'+esc(b)+'</option>').join('')+'</select>');
+}
+function kzCarModal(id){
+  const cur=id?(KZ.data.car||[]).find(x=>x.id===id):null;if(id&&!cur)return;
+  if(!can('stock',id?'edit':'add'))return deny();
+  const c=cur?Object.assign({branch:cur.branch},cur.doc):{status:'متاح',branch:ME.branch||'',kind:'ميكروباص'};
+  const custs=S.customers.slice().sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar'));
+  const d=modal('<h3>'+(id?'تعديل عربية':'عربية جديدة في المخزن')+'</h3>'+
+  '<label class="f" style="margin-top:8px">الموديل</label><input class="in sm" id="kcModel" placeholder="تويوتا هايس" value="'+esc(c.model||'')+'">'+
+  '<div class="row" style="gap:8px"><label class="f" style="flex:1">السنة<input class="in sm" id="kcYear" inputmode="numeric" value="'+esc(c.year||'')+'"></label><label class="f" style="flex:1">النوع<select class="in sm" id="kcKind"><option'+(c.kind==='ميكروباص'?' selected':'')+'>ميكروباص</option><option'+(c.kind==='سيارة'?' selected':'')+'>سيارة</option></select></label></div>'+
+  '<label class="f">اللون</label><input class="in sm" id="kcColor" value="'+esc(c.color||'')+'">'+
+  '<label class="f">رقم الشاسيه</label><input class="in sm" id="kcVin" dir="ltr" value="'+esc(c.vin||'')+'">'+
+  '<label class="f">رقم الماتور</label><input class="in sm" id="kcEng" dir="ltr" value="'+esc(c.engine||'')+'">'+
+  '<label class="f">المورد</label><input class="in sm" id="kcSup" value="'+esc(c.supplier||'')+'">'+
+  '<div class="row" style="gap:8px"><label class="f" style="flex:1">التكلفة<input class="in sm" id="kcCost" inputmode="decimal" value="'+(c.cost||'')+'"></label><label class="f" style="flex:1">سعر البيع المتوقع<input class="in sm" id="kcPrice" inputmode="decimal" value="'+(c.price||'')+'"></label></div>'+
+  '<label class="f">الحالة</label><select class="in sm" id="kcSt">'+KZ_CAR_ST.map(s=>'<option'+(s===c.status?' selected':'')+'>'+s+'</option>').join('')+'</select>'+
+  '<div id="kcSold" style="display:'+(c.status==='اتباع'?'block':'none')+'"><label class="f">اتباعت لعميل (اختياري)</label><select class="in sm" id="kcCust"><option value="">—</option>'+custs.map(x=>'<option value="'+esc(x.id)+'"'+(x.id===c.soldTo?' selected':'')+'>'+esc(x.name)+'</option>').join('')+'</select><label class="f">تاريخ البيع</label><input class="in sm" type="date" id="kcSoldD" value="'+esc(c.soldDate||'')+'"></div>'+
+  kzBranchField('kcBr',c.branch)+
+  '<label class="f">ملاحظات</label><input class="in sm" id="kcNotes" value="'+esc(c.notes||'')+'">'+
+  '<div class="err" id="kcErr"></div><div class="row" style="margin-top:10px;gap:10px"><button class="btn" id="kcSave" style="flex:2">حفظ</button><button class="btn2" id="kcCancel" style="flex:1">إلغاء</button></div>'+
+  (id&&can('stock','del')?'<button class="btn2" id="kcDel" style="margin-top:10px;width:100%;color:var(--bad)">مسح العربية</button>':''));
+  const g=k=>d.querySelector('#'+k).value.trim(),E=d.querySelector('#kcErr');
+  d.querySelector('#kcSt').onchange=function(){d.querySelector('#kcSold').style.display=this.value==='اتباع'?'block':'none'};
+  d.querySelector('#kcCancel').onclick=()=>d.remove();
+  d.querySelector('#kcSave').onclick=async function(){
+    if(g('kcModel').length<2){E.textContent='اكتب الموديل';return}
+    const cost=g('kcCost')?toNum(g('kcCost')):0,price=g('kcPrice')?toNum(g('kcPrice')):0;
+    if(!(cost>=0)||!(price>=0)){E.textContent='راجع التكلفة وسعر البيع';return}
+    const yr=g('kcYear');if(yr&&!(Number(yr)>=1980&&Number(yr)<=new Date().getFullYear()+1)){E.textContent='راجع السنة';return}
+    const st=g('kcSt'),sd=g('kcSoldD');if(sd&&!/^\d{4}-\d\d-\d\d$/.test(sd)){E.textContent='راجع تاريخ البيع';return}
+    const doc={model:g('kcModel'),year:yr,kind:g('kcKind'),color:g('kcColor'),vin:g('kcVin'),engine:g('kcEng'),supplier:g('kcSup'),cost:cost||0,price:price||0,status:st,branch:g('kcBr'),notes:g('kcNotes'),added:(cur&&cur.doc.added)||todayISO()};
+    if(st==='اتباع'){doc.soldTo=g('kcCust');doc.soldDate=sd}
+    this.disabled=true;E.textContent='';
+    try{await kzSave('car',id||('c'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)),doc);d.remove();render();toast('اتحفظ')}catch(e){this.disabled=false;E.textContent=e.message||'ما اتحفظش'}
+  };
+  const del=d.querySelector('#kcDel');if(del)del.onclick=async function(){if(!confirm('تمسح العربية دي من المخزن؟'))return;try{await kzDel('car',id);d.remove();render();toast('اتمسحت')}catch(e){E.textContent=e.message||'ما اتمسحتش'}};
+}
+function kzPurModal(id){
+  const cur=id?(KZ.data.purchase||[]).find(x=>x.id===id):null;if(id&&!cur)return;
+  if(!can('stock',id?'edit':'add'))return deny();
+  const p=cur?Object.assign({branch:cur.branch},cur.doc):{date:todayISO(),branch:ME.branch||''};
+  const d=modal('<h3>'+(id?'تعديل فاتورة مورد':'فاتورة مورد جديدة')+'</h3>'+
+  '<label class="f" style="margin-top:8px">المورد</label><input class="in sm" id="kpSup" value="'+esc(p.supplier||'')+'">'+
+  '<label class="f">التاريخ</label><input class="in sm" type="date" id="kpDate" value="'+esc(p.date||'')+'">'+
+  '<label class="f">رقم الفاتورة (اختياري)</label><input class="in sm" id="kpNo" dir="ltr" value="'+esc(p.invoiceNo||'')+'">'+
+  '<label class="f">البيان (عربيات / قطع)</label><input class="in sm" id="kpItems" value="'+esc(p.items||'')+'">'+
+  '<label class="f">إجمالي الفاتورة</label><input class="in sm" id="kpTotal" inputmode="decimal" value="'+(p.total||'')+'">'+
+  (id?'':'<label class="f">المدفوع دلوقتي (اختياري)</label><input class="in sm" id="kpPaid" inputmode="decimal" placeholder="0">')+
+  kzBranchField('kpBr',p.branch)+
+  '<div class="err" id="kpErr"></div><div class="row" style="margin-top:10px;gap:10px"><button class="btn" id="kpSave" style="flex:2">حفظ</button><button class="btn2" id="kpCancel" style="flex:1">إلغاء</button></div>'+
+  (id&&can('stock','del')?'<button class="btn2" id="kpDel" style="margin-top:10px;width:100%;color:var(--bad)">مسح الفاتورة</button>':''));
+  const g=k=>d.querySelector('#'+k).value.trim(),E=d.querySelector('#kpErr');
+  d.querySelector('#kpCancel').onclick=()=>d.remove();
+  d.querySelector('#kpSave').onclick=async function(){
+    if(g('kpSup').length<2){E.textContent='اكتب اسم المورد';return}
+    const total=toNum(g('kpTotal'));if(!(total>0)){E.textContent='اكتب إجمالي الفاتورة';return}
+    const dt=g('kpDate');if(!/^\d{4}-\d\d-\d\d$/.test(dt)){E.textContent='اختار التاريخ';return}
+    const pays=((cur&&cur.doc.pays)||[]).slice();
+    if(!id&&g('kpPaid')){const a=toNum(g('kpPaid'));if(!(a>=0)||a>total){E.textContent='المدفوع لازم يكون أقل من الإجمالي';return}if(a>0)pays.push({date:dt,amount:a})}
+    if(kzPaidArr(pays)>total){E.textContent='المدفوع أكتر من الإجمالي';return}
+    const doc={supplier:g('kpSup'),date:dt,invoiceNo:g('kpNo'),items:g('kpItems'),total:total,pays:pays,branch:g('kpBr')};
+    this.disabled=true;E.textContent='';
+    try{await kzSave('purchase',id||('p'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)),doc);d.remove();render();toast('اتحفظ')}catch(e){this.disabled=false;E.textContent=e.message||'ما اتحفظتش'}
+  };
+  const del=d.querySelector('#kpDel');if(del)del.onclick=async function(){if(!confirm('تمسح الفاتورة دي؟'))return;try{await kzDel('purchase',id);d.remove();render();toast('اتمسحت')}catch(e){E.textContent=e.message||'ما اتمسحتش'}};
+}
+function kzPaidArr(a){return a.reduce((s,x)=>s+(Number(x.amount)||0),0)}
+function kzPayModal(id){
+  const cur=(KZ.data.purchase||[]).find(x=>x.id===id);if(!cur)return;
+  if(!can('stock','edit'))return deny();
+  const p=Object.assign({},cur.doc),rem=(Number(p.total)||0)-kzPaid(p);
+  const d=modal('<h3>سداد دفعة لـ '+esc(p.supplier||'')+'</h3><div class="sub">المتبقي: '+fmt(rem)+'</div><label class="f" style="margin-top:8px">المبلغ</label><input class="in sm" id="kyA" inputmode="decimal"><label class="f">التاريخ</label><input class="in sm" type="date" id="kyD" value="'+todayISO()+'"><div class="err" id="kyE"></div><div class="row" style="margin-top:10px;gap:10px"><button class="btn" id="kyS" style="flex:2">سجّل الدفعة</button><button class="btn2" id="kyC" style="flex:1">إلغاء</button></div>');
+  const E=d.querySelector('#kyE');d.querySelector('#kyC').onclick=()=>d.remove();
+  d.querySelector('#kyS').onclick=async function(){
+    const a=toNum(d.querySelector('#kyA').value),dt=d.querySelector('#kyD').value;
+    if(!(a>0)||a>rem+0.001){E.textContent='المبلغ لازم يكون أكبر من صفر وأقل من أو يساوي المتبقي';return}
+    if(!/^\d{4}-\d\d-\d\d$/.test(dt)){E.textContent='اختار التاريخ';return}
+    p.pays=(p.pays||[]).concat([{date:dt,amount:a}]);this.disabled=true;
+    try{await kzSave('purchase',id,p);d.remove();render();toast('اتسجلت الدفعة')}catch(e){this.disabled=false;E.textContent=e.message||'ما اتسجلتش'}
+  };
+}
+function kzBindStock(){
+  const $=s=>app.querySelector(s),$$=s=>app.querySelectorAll(s);
+  $$('[data-kzst]').forEach(c=>c.onclick=()=>{KZ.stab=c.dataset.kzst;render()});
+  $$('[data-kzcs]').forEach(c=>c.onclick=()=>{KZ.cst=c.dataset.kzcs;render()});
+  const n=$('#kzCarNew');if(n)n.onclick=()=>kzCarModal(null);
+  const pn=$('#kzPurNew');if(pn)pn.onclick=()=>kzPurModal(null);
+  $$('[data-kzce]').forEach(b=>b.onclick=()=>kzCarModal(b.dataset.kzce));
+  $$('[data-kzpe]').forEach(b=>b.onclick=()=>kzPurModal(b.dataset.kzpe));
+  $$('[data-kzpp]').forEach(b=>b.onclick=()=>kzPayModal(b.dataset.kzpp));
+  const q=$('#kzCq');if(q)q.oninput=function(){KZ.cq=q.value.trim();const p=q.selectionStart;render();const q2=app.querySelector('#kzCq');if(q2){q2.focus();try{q2.setSelectionRange(p,p)}catch(e){}}};
 }
 /* ===== التقرير الشهري (لصاحب الشركة) ===== */
 const REPORT_CSS='.rsum{display:flex;gap:8px;margin:8px 0 4px}'+
