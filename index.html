@@ -55,6 +55,9 @@ nav{position:fixed;bottom:0;inset-inline:0;background:#0c1220;border-top:1px sol
 nav a{flex:1;text-align:center;padding:6px 0;color:var(--mut);font-weight:700;font-size:14px;text-decoration:none;cursor:pointer;border-radius:12px}
 nav a svg{display:block;margin:0 auto 2px;width:24px;height:24px}
 nav a.on{color:#fff;background:var(--card2)}
+nav a[data-k="kz"]{font-size:11px;line-height:1.2;padding-inline:2px}
+.kzl{display:flex;align-items:center;gap:10px;font-size:19px;font-weight:700;line-height:1.7;padding:6px 0}
+.kzt{font-size:17px;line-height:1.8;margin-top:14px}
 .sched{width:100%;border-collapse:collapse}
 .sched td:first-child{white-space:nowrap}.sched td{padding:10px 4px;border-bottom:1px solid var(--line);font-size:16px}
 .sched tr:last-child td{border-bottom:0}
@@ -118,6 +121,7 @@ nav a.on{color:#fff;background:var(--card2)}
 <a href="#/reminders" data-k="rem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20a2 2 0 0 0 4 0"/></svg>تذكيرات</a>
 <a href="#/cheques" data-k="ch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M5 10h14M5 14h6"/></svg>شيكات</a>
 <a href="#/accounts" data-k="acc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 12h2m4 0h2M8 16h2m4 0h2"/></svg>الحساب</a>
+<a href="#/khaled" data-k="kz"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.5 3.5-7 8-7s8 2.5 8 7"/></svg>م خالد الزايات</a>
 </nav>
 <script>
 const KEY='zayat_installments_demo_v1';
@@ -1793,6 +1797,11 @@ function migrateLocal(){
   save();render();toast('بيترفع… استنى شوية');
 }
 
+/* ===== قسم م خالد الزايات ===== */
+function vKhaled(){
+  return '<div class="card">'+['المبيعات و CRM','الحسابات والفواتير','المخزون والمشتريات','الموظفين والمرتبات','تقارير لحظية ليك كصاحب شركة'].map(function(t){return '<div class="kzl"><svg width="26" height="26" viewBox="0 0 24 24" style="flex:none" aria-hidden="true"><rect x="1" y="1" width="22" height="22" rx="5" fill="#34a853"/><path d="M6 12.5l4 4 8-9" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>'+esc(t)+'</span></div>'}).join('')+
+   '<div class="kzt">من الموبايل أو اللابتوب، وبنعلّم فريقك عليه.</div></div>';
+}
 /* ===== التقرير الشهري (لصاحب الشركة) ===== */
 const REPORT_CSS='.rsum{display:flex;gap:8px;margin:8px 0 4px}'+
  '.rbox{flex:1;border:1.2px solid #000;padding:4px 6px 5px;text-align:center}'+
@@ -1927,6 +1936,7 @@ function render(){
   else if(h.startsWith('#/reminders')){k='rem';html=vRem()}
   else if(h.startsWith('#/cheques')){k='ch';html=vCheques()}
   else if(h.startsWith('#/accounts')){k='acc';html=vAcc()}
+  else if(h.startsWith('#/khaled')){k='kz';html=vKhaled()}
   else if(h.startsWith('#/report')){k='home';html=vReport()}
   else if(h.startsWith('#/admin')){k='admin';html=vAdmin()}
   else html=vHome();
