@@ -1817,8 +1817,9 @@ function vKhaled(){
   const s=kzSub();
   if(s==='crm')return vKzCrm();
   if(s==='stock')return vKzStock();
+  if(s==='acc')return vKzAcc();
   if(s){return '<div class="card"><div class="lbl">قريباً</div><div class="nm">'+esc((KZ_SECS.find(x=>x[0]===s)||['','القسم'])[1])+'</div><div class="sub" style="margin-top:6px">القسم ده لسه بيتجهز وهيظهر هنا.</div></div>'}
-  return '<div class="sub" style="margin:2px 2px 12px">اختار القسم</div>'+KZ_SECS.map(function(x){return '<button class="kzhub" data-kz="'+x[0]+'">'+(x[0]==='crm'||x[0]==='stock'?'':'<i>قريباً</i>')+'<b>'+esc(x[1])+'</b><span>'+esc(x[2])+'</span></button>'}).join('');
+  return '<div class="sub" style="margin:2px 2px 12px">اختار القسم</div>'+KZ_SECS.map(function(x){return '<button class="kzhub" data-kz="'+x[0]+'">'+(x[0]==='crm'||x[0]==='stock'||x[0]==='acc'?'':'<i>قريباً</i>')+'<b>'+esc(x[1])+'</b><span>'+esc(x[2])+'</span></button>'}).join('');
 }
 function kzSales(ym,br){
   return S.customers.filter(function(c){return c.saleDate&&String(c.saleDate).slice(0,7)===ym&&(br==='all'||c.branch===br)});
@@ -1883,6 +1884,7 @@ function kzLeadModal(id){
 }
 function kzBind(){
   if(kzSub()==='stock'){kzBindStock();return}
+  if(kzSub()==='acc'){kzBindAcc();return}
   const $=s=>app.querySelector(s),$$=s=>app.querySelectorAll(s);
   $$('[data-kz]').forEach(b=>b.onclick=()=>{location.hash='#/khaled/'+b.dataset.kz});
   const m=$('#kzM');if(m)m.onchange=()=>{KZ.ym=m.value;render()};
@@ -2023,6 +2025,67 @@ function kzBindStock(){
   $$('[data-kzpe]').forEach(b=>b.onclick=()=>kzPurModal(b.dataset.kzpe));
   $$('[data-kzpp]').forEach(b=>b.onclick=()=>kzPayModal(b.dataset.kzpp));
   const q=$('#kzCq');if(q)q.oninput=function(){KZ.cq=q.value.trim();const p=q.selectionStart;render();const q2=app.querySelector('#kzCq');if(q2){q2.focus();try{q2.setSelectionRange(p,p)}catch(e){}}};
+}
+/* ---- الحسابات والفواتير ---- */
+function kzMonthSel(id){const ms=[];const n=new Date();for(let k=0;k<24;k++){const d=new Date(n.getFullYear(),n.getMonth()-k,1);ms.push([d.getFullYear()+'-'+pad(d.getMonth()+1),MONTHS[d.getMonth()]+' '+d.getFullYear()])}
+  return '<select class="in sm" id="'+id+'">'+ms.map(m=>'<option value="'+m[0]+'"'+(m[0]===KZ.aym?' selected':'')+'>'+m[1]+'</option>').join('')+'</select>'}
+function kzAccData(ym){
+  const R={ym:ym,collected:0,expTotal:0,exp:{},supPaid:0,soldN:0,soldRev:0,soldCost:0,hasStock:can('stock','view'),hasExp:can('expenses','view'),hasPay:can('customers','view')};
+  if(R.hasPay)S.customers.forEach(c=>{(c.payments||[]).forEach(p=>{if(String(p.date).startsWith(ym))R.collected+=Number(p.amount)||0})});
+  if(R.hasExp)(S.expenses||[]).forEach(e=>{if(String(e.date).startsWith(ym)){const a=Number(e.amount)||0;R.expTotal+=a;const k=e.cat||'مصاريف';R.exp[k]=(R.exp[k]||0)+a}});
+  if(R.hasStock){
+    (KZ.data.purchase||[]).forEach(x=>{(x.doc.pays||[]).forEach(p=>{if(String(p.date).startsWith(ym))R.supPaid+=Number(p.amount)||0})});
+    (KZ.data.car||[]).forEach(x=>{const c=x.doc;if(c.status==='اتباع'&&c.soldDate&&String(c.soldDate).startsWith(ym)){
+      const cu=c.soldTo?S.customers.find(z=>z.id===c.soldTo):null;R.soldN++;R.soldRev+=cu?(Number(cu.price)||0):(Number(c.price)||0);R.soldCost+=Number(c.cost)||0}});
+  }
+  R.net=R.collected-R.expTotal-R.supPaid;R.carProfit=R.soldRev-R.soldCost;
+  return R;
+}
+function vKzAcc(){
+  if(!can('customers','view')&&!can('expenses','view'))return '<h2>الحسابات والفواتير</h2><div class="empty">مالكش صلاحية تشوف القسم ده.</div>';
+  if(can('stock','view'))['car','purchase'].forEach(k=>{if(!KZ.data[k]&&!KZ.loading[k]&&!KZ.err[k])kzLoad(k)});
+  if(!KZ.aym)KZ.aym=todayISO().slice(0,7);
+  const R=kzAccData(KZ.aym),cats=Object.keys(R.exp).sort((a,b)=>R.exp[b]-R.exp[a]);
+  const row=(l,v,c)=>'<div class="m" style="display:flex;justify-content:space-between;gap:8px;font-size:15px;padding:5px 0;border-top:1px solid var(--line)"><span>'+l+'</span><b'+(c?' style="color:'+c+'"':'')+'>'+fmt(v)+'</b></div>';
+  const loadingStock=R.hasStock&&(KZ.loading.car||KZ.loading.purchase)&&!(KZ.data.car&&KZ.data.purchase);
+  return '<h2>الحسابات والفواتير</h2>'+
+  '<div class="card"><div class="row" style="gap:8px;align-items:center"><div class="lbl" style="flex:1">حسابات الشهر</div><div style="flex:1">'+kzMonthSel('kaM')+'</div></div>'+
+  '<div class="kv" style="margin-top:8px"><div><span>إيرادات (أقساط ومقدمات)</span><b>'+fmt(R.collected)+'</b></div><div><span>مصروفات</span><b style="color:var(--bad)">'+fmt(R.expTotal)+'</b></div><div><span>صافي الشهر</span><b style="color:'+(R.net<0?'var(--bad)':'var(--ok,#81c995)')+'">'+fmt(R.net)+'</b></div></div>'+
+  '<div style="margin-top:8px">'+row('إيرادات محصّلة من العملاء',R.collected)+row('مصروفات المعرض',(0-R.expTotal||0))+(R.hasStock?row('مدفوع للموردين',(0-R.supPaid||0)):'')+row('صافي الشهر (نقدي)',R.net,R.net<0?'var(--bad)':'')+'</div>'+
+  (R.hasStock?'<div class="sub" style="margin-top:10px">ربح العربيات المباعة في الشهر'+(loadingStock?' (بيحمّل…)':'')+'</div><div>'+row('عربيات اتباعت ('+R.soldN+')',R.soldRev)+row('تكلفتها',(0-R.soldCost||0))+row('ربح تقريبي',R.carProfit,R.carProfit<0?'var(--bad)':'')+'</div><div class="sub" style="margin-top:6px;font-size:12px">الربح بيتحسب من العربيات اللي حالتها «اتباع» وتاريخ بيعها في الشهر ده في قسم المخزون.</div>':'')+
+  (cats.length?'<div class="sub" style="margin-top:10px">المصروفات حسب البند</div><div>'+cats.map(k=>row(esc(k),R.exp[k])).join('')+'</div>':'')+
+  '</div>'+
+  (can('customers','view')?'<div class="card"><div class="lbl">فاتورة بيع</div><div class="sub" style="margin:4px 0 8px">اختار العميل واطبع فاتورة بيع بنفس هيدر الأوراق.</div><input class="in sm" id="kaQ" placeholder="دوّر باسم العميل أو موبايله" style="font-size:16px" value="'+esc(KZ.aq||'')+'"><div id="kaList" style="margin-top:8px">'+kzInvList()+'</div></div>':'');
+}
+function kzInvList(){
+  const q=KZ.aq||'';let L=S.customers.filter(c=>c.saleDate||true);
+  if(q)L=L.filter(c=>((c.name||'')+' '+(c.phone||'')).indexOf(q)>=0);
+  else L=L.slice().sort((a,b)=>String(b.saleDate||'')<String(a.saleDate||'')?-1:1);
+  const more=L.length>8;L=L.slice(0,8);
+  return L.length?L.map(c=>'<div class="kzlead" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div><b>'+esc(cname(c))+'</b><div class="m">'+(c.vehicle&&c.vehicle.model?esc(c.vehicle.model)+' · ':'')+(c.saleDate?fmtSlash(c.saleDate):'')+'</div></div><button class="btn" data-kainv="'+esc(c.id)+'" style="padding:8px 14px;font-size:15px">فاتورة</button></div>').join('')+(more?'<div class="sub">اكتب في البحث عشان تلاقي باقي العملاء.</div>':''):'<div class="empty">مفيش نتايج.</div>';
+}
+function kzInvHtml(c){
+  const v=c.vehicle||{},price=Number(c.price)||0,down=Number(c.down)||0,tot=(function(){try{return saleTotal(c)}catch(e){return price}})(),rem=Math.max(0,tot-down),no='ف-'+(String(c.id).replace(/\D/g,'')||'0');
+  const ln=(a,b)=>'<div class="ln"><b>'+a+' /</b><span class="fl">'+esc(b==null||b===''?'':b)+'</span></div>';
+  const ln2=(a,b,c2,d)=>'<div class="ln"><b>'+a+' /</b><span class="fl">'+esc(b==null?'':b)+'</span><b>'+c2+' /</b><span class="fl">'+esc(d==null?'':d)+'</span></div>';
+  return docHead()+'<div class="dtop"><span>فاتورة بيع</span><span>رقم : <b>'+esc(no)+'</b></span><span>التاريخ : <b>'+(c.saleDate?fmtSlash(c.saleDate):fmtSlash(todayISO()))+'</b></span></div>'+
+  '<div class="dtitle">فاتورة بيع سيارة</div>'+
+  '<div class="dsec">بيانات العميل</div>'+ln('اسم العميل',cname(c))+ln2('التليفون',c.phone||'','الرقم القومي',c.nid||'')+ln('العنوان',c.address||c.idAddress||'')+
+  '<div class="dsec">بيانات السيارة</div>'+ln2('النوع',v.kind||'','الموديل',[v.model,v.year].filter(Boolean).join(' '))+ln2('اللون',c.color||'','رقم السيارة',c.plate||'')+ln2('شاسية',c.vin||'','ماتور',c.engine||'')+
+  '<div class="dsec">بيانات الفاتورة</div>'+ln('ثمن السيارة',fmt(price)+' جنيه')+ln('المقدم المدفوع',fmt(down)+' جنيه')+
+  (rem>0?ln('المتبقي على الأقساط',fmt(rem)+' جنيه')+ln2('عدد الأقساط',c.months||'','القسط الشهري',c.monthly?fmt(Number(c.monthly))+' جنيه':''):ln('المتبقي','لا يوجد'))+
+  ln('فقط وقدره',tafqeet(price))+
+  '<div class="ln" style="margin-top:34px"><b>توقيع البائع /</b><span class="fl"></span><b>توقيع المشتري /</b><span class="fl"></span></div>';
+}
+function kzInvOpen(id){
+  const c=S.customers.find(x=>x.id===id);if(!c)return;
+  openDocPreview({title:'فاتورة بيع — '+cname(c),css:DOC_CSS,paper:{size:'A4',orient:'portrait'},body:kzInvHtml(c),keep:function(){}});
+}
+function kzBindAcc(){
+  const $=s=>app.querySelector(s),$$=s=>app.querySelectorAll(s);
+  const m=$('#kaM');if(m)m.onchange=()=>{KZ.aym=m.value;render()};
+  const q=$('#kaQ');if(q)q.oninput=function(){KZ.aq=q.value.trim();$('#kaList').innerHTML=kzInvList();$$('[data-kainv]').forEach(b=>b.onclick=()=>kzInvOpen(b.dataset.kainv))};
+  $$('[data-kainv]').forEach(b=>b.onclick=()=>kzInvOpen(b.dataset.kainv));
 }
 /* ===== التقرير الشهري (لصاحب الشركة) ===== */
 const REPORT_CSS='.rsum{display:flex;gap:8px;margin:8px 0 4px}'+
