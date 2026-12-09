@@ -1113,6 +1113,7 @@ function custEditModal(c){
   async function saveField(f){
     const el=d.querySelector('#'+f.id),btn=d.querySelector('[data-for="'+f.id+'"]'),dot=d.querySelector('#dot_'+f.id),err=d.querySelector('#err_'+f.id);
     const val=el.value.trim();
+    if(f.date&&el.getAttribute('data-bad')){err.textContent='اكتب التاريخ صح: يوم / شهر / سنة (مثلاً 05 / 12 / 2026)';err.style.display='block';return}
     if(f.tel&&val&&val.replace(/\D/g,'').length<8){err.textContent='راجع رقم التليفون';err.style.display='block';return}
     if(f.nid&&val&&val.replace(/\D/g,'').length<14){err.textContent='الرقم القومي ١٤ رقم';err.style.display='block';return}
     if(f.num&&val&&!(Number(val)>=0)){err.textContent='اكتب رقم صحيح';err.style.display='block';return}
@@ -2049,6 +2050,83 @@ document.getElementById('backBtn').onclick=()=>{location.hash=location.hash.star
 document.getElementById('meBtn').onclick=meMenu;
 window.addEventListener('online',()=>{if(TOKEN){NODATA=false;enterApp()}});
 window.addEventListener('hashchange',()=>{if(!TOKEN)return;render();window.scrollTo(0,0)});
+/* ===== خانات التاريخ: يوم / شهر / سنة دايماً، مش متأثرة بلغة المتصفح ===== */
+(function(){
+  const st=document.createElement('style');
+  st.textContent='.dmy{display:flex;align-items:center;justify-content:center;gap:3px;position:relative;direction:ltr!important}'+
+   '.dmy>input.dd,.dmy>input.mm,.dmy>input.yy{background:transparent;border:0;outline:0;color:inherit;font:inherit;text-align:center;padding:0;min-width:0;width:2.3em;box-shadow:none}'+
+   '.dmy>input.yy{width:3.6em}.dmy>i{font-style:normal;opacity:.55}'+
+   '.dmy>input::placeholder{font-size:.7em;opacity:.5;font-weight:600}'+
+   '.dmy.bad{border-color:var(--bad,#e5534b)!important}'+
+   '.dmy>button.cal{background:none;border:0;color:inherit;opacity:.7;padding:0 4px;margin-inline-start:6px;cursor:pointer;line-height:0}'+
+   '.dmy>input.raw{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px;left:0;bottom:0;border:0;padding:0}';
+  document.head.appendChild(st);
+  const desc=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');
+  function iso(d,m,y){
+    if(!(y>=1900&&y<=2200&&m>=1&&m<=12&&d>=1&&d<=31))return '';
+    const dt=new Date(y,m-1,d);
+    if(dt.getFullYear()!==y||dt.getMonth()!==m-1||dt.getDate()!==d)return '';
+    return y+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0');
+  }
+  function enhance(el){
+    if(el.getAttribute('data-dmy'))return;
+    el.setAttribute('data-dmy','1');
+    const req=el.required,mn=el.getAttribute('min'),mx=el.getAttribute('max'),dis=el.disabled;
+    el.required=false;
+    const w=document.createElement('span');
+    w.className='dmy '+el.className;
+    w.innerHTML='<input class="dd" inputmode="numeric" maxlength="2" placeholder="يوم" aria-label="يوم" autocomplete="off"><i>/</i><input class="mm" inputmode="numeric" maxlength="2" placeholder="شهر" aria-label="شهر" autocomplete="off"><i>/</i><input class="yy" inputmode="numeric" maxlength="4" placeholder="سنة" aria-label="سنة" autocomplete="off"><button type="button" class="cal" aria-label="اختار من التقويم"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></button>';
+    el.parentNode.insertBefore(w,el);
+    el.className='raw';el.tabIndex=-1;
+    w.appendChild(el);
+    const dd=w.querySelector('.dd'),mm=w.querySelector('.mm'),yy=w.querySelector('.yy'),cal=w.querySelector('.cal');
+    [dd,mm,yy].forEach(function(x){x.disabled=dis;if(req)x.required=true});
+    if(dis)cal.disabled=true;
+    function fill(){
+      const v=desc.get.call(el)||'';
+      const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+      if(m){yy.value=m[1];mm.value=m[2];dd.value=m[3]}else{yy.value='';mm.value='';dd.value=''}
+      check();
+    }
+    function check(){
+      const any=dd.value||mm.value||yy.value;
+      const v=iso(+dd.value,+mm.value,+yy.value);
+      let bad=false,msg='';
+      if(any&&!v){bad=true;msg='اكتب التاريخ صح: يوم / شهر / سنة'}
+      else if(v&&mn&&v<mn){bad=true;msg='التاريخ ده أقدم من المسموح'}
+      else if(v&&mx&&v>mx){bad=true;msg='التاريخ ده في المستقبل'}
+      w.classList.toggle('bad',bad&&(yy.value.length===4||document.activeElement===null));
+      dd.setCustomValidity(bad?msg:'');
+      el.setAttribute('data-bad',bad?'1':'');
+      return bad?'':v;
+    }
+    function push(){
+      const v=check();
+      if((desc.get.call(el)||'')!==v){
+        desc.set.call(el,v);
+        el.dispatchEvent(new Event('input',{bubbles:true}));
+        el.dispatchEvent(new Event('change',{bubbles:true}));
+      }
+    }
+    function digits(x,max){x.value=x.value.replace(/[^\d]/g,'').slice(0,max)}
+    dd.addEventListener('input',function(){digits(dd,2);if(dd.value.length===2||(dd.value.length===1&&+dd.value>3))mm.focus();push()});
+    mm.addEventListener('input',function(){digits(mm,2);if(mm.value.length===2||(mm.value.length===1&&+mm.value>1))yy.focus();push()});
+    yy.addEventListener('input',function(){digits(yy,4);push()});
+    mm.addEventListener('keydown',function(e){if(e.key==='Backspace'&&!mm.value)dd.focus()});
+    yy.addEventListener('keydown',function(e){if(e.key==='Backspace'&&!yy.value)mm.focus()});
+    [dd,mm].forEach(function(x){x.addEventListener('blur',function(){if(x.value.length===1)x.value='0'+x.value;push()})});
+    [dd,mm,yy].forEach(function(x){x.addEventListener('blur',function(){const v=check();w.classList.toggle('bad',!!(dd.value||mm.value||yy.value)&&!v)})});
+    cal.addEventListener('click',function(){try{el.style.pointerEvents='auto';el.showPicker()}catch(e){}});
+    el.addEventListener('change',function(ev){if(ev.isTrusted)fill()});
+    Object.defineProperty(el,'value',{get:function(){return desc.get.call(el)},set:function(v){desc.set.call(el,v);fill()},configurable:true});
+    el.focus=function(){dd.focus()};
+    fill();
+  }
+  function scan(){document.querySelectorAll('input[type=date]:not([data-dmy])').forEach(enhance)}
+  new MutationObserver(scan).observe(document.documentElement,{childList:true,subtree:true});
+  scan();
+})();
+
 boot();
 </script>
 </body>
