@@ -1818,8 +1818,9 @@ function vKhaled(){
   if(s==='crm')return vKzCrm();
   if(s==='stock')return vKzStock();
   if(s==='acc')return vKzAcc();
+  if(s==='hr')return vKzHr();
   if(s){return '<div class="card"><div class="lbl">قريباً</div><div class="nm">'+esc((KZ_SECS.find(x=>x[0]===s)||['','القسم'])[1])+'</div><div class="sub" style="margin-top:6px">القسم ده لسه بيتجهز وهيظهر هنا.</div></div>'}
-  return '<div class="sub" style="margin:2px 2px 12px">اختار القسم</div>'+KZ_SECS.map(function(x){return '<button class="kzhub" data-kz="'+x[0]+'">'+(x[0]==='crm'||x[0]==='stock'||x[0]==='acc'?'':'<i>قريباً</i>')+'<b>'+esc(x[1])+'</b><span>'+esc(x[2])+'</span></button>'}).join('');
+  return '<div class="sub" style="margin:2px 2px 12px">اختار القسم</div>'+KZ_SECS.map(function(x){return '<button class="kzhub" data-kz="'+x[0]+'">'+(x[0]==='crm'||x[0]==='stock'||x[0]==='acc'||x[0]==='hr'?'':'<i>قريباً</i>')+'<b>'+esc(x[1])+'</b><span>'+esc(x[2])+'</span></button>'}).join('');
 }
 function kzSales(ym,br){
   return S.customers.filter(function(c){return c.saleDate&&String(c.saleDate).slice(0,7)===ym&&(br==='all'||c.branch===br)});
@@ -1885,6 +1886,7 @@ function kzLeadModal(id){
 function kzBind(){
   if(kzSub()==='stock'){kzBindStock();return}
   if(kzSub()==='acc'){kzBindAcc();return}
+  if(kzSub()==='hr'){kzBindHr();return}
   const $=s=>app.querySelector(s),$$=s=>app.querySelectorAll(s);
   $$('[data-kz]').forEach(b=>b.onclick=()=>{location.hash='#/khaled/'+b.dataset.kz});
   const m=$('#kzM');if(m)m.onchange=()=>{KZ.ym=m.value;render()};
@@ -2038,11 +2040,13 @@ function kzAccData(ym){
     (KZ.data.car||[]).forEach(x=>{const c=x.doc;if(c.status==='اتباع'&&c.soldDate&&String(c.soldDate).startsWith(ym)){
       const cu=c.soldTo?S.customers.find(z=>z.id===c.soldTo):null;R.soldN++;R.soldRev+=cu?(Number(cu.price)||0):(Number(c.price)||0);R.soldCost+=Number(c.cost)||0}});
   }
-  R.net=R.collected-R.expTotal-R.supPaid;R.carProfit=R.soldRev-R.soldCost;
+  R.payPaid=0;R.isA=isAdmin();if(R.isA)(KZ.data.pay||[]).forEach(x=>{if(String(x.doc.paidDate||'').startsWith(ym))R.payPaid+=Number(x.doc.net)||0});
+  R.net=R.collected-R.expTotal-R.supPaid-R.payPaid;R.carProfit=R.soldRev-R.soldCost;
   return R;
 }
 function vKzAcc(){
   if(!can('customers','view')&&!can('expenses','view'))return '<h2>الحسابات والفواتير</h2><div class="empty">مالكش صلاحية تشوف القسم ده.</div>';
+  if(isAdmin()&&!KZ.data.pay&&!KZ.loading.pay&&!KZ.err.pay)kzLoad('pay');
   if(can('stock','view'))['car','purchase'].forEach(k=>{if(!KZ.data[k]&&!KZ.loading[k]&&!KZ.err[k])kzLoad(k)});
   if(!KZ.aym)KZ.aym=todayISO().slice(0,7);
   const R=kzAccData(KZ.aym),cats=Object.keys(R.exp).sort((a,b)=>R.exp[b]-R.exp[a]);
@@ -2051,7 +2055,7 @@ function vKzAcc(){
   return '<h2>الحسابات والفواتير</h2>'+
   '<div class="card"><div class="row" style="gap:8px;align-items:center"><div class="lbl" style="flex:1">حسابات الشهر</div><div style="flex:1">'+kzMonthSel('kaM')+'</div></div>'+
   '<div class="kv" style="margin-top:8px"><div><span>إيرادات (أقساط ومقدمات)</span><b>'+fmt(R.collected)+'</b></div><div><span>مصروفات</span><b style="color:var(--bad)">'+fmt(R.expTotal)+'</b></div><div><span>صافي الشهر</span><b style="color:'+(R.net<0?'var(--bad)':'var(--ok,#81c995)')+'">'+fmt(R.net)+'</b></div></div>'+
-  '<div style="margin-top:8px">'+row('إيرادات محصّلة من العملاء',R.collected)+row('مصروفات المعرض',(0-R.expTotal||0))+(R.hasStock?row('مدفوع للموردين',(0-R.supPaid||0)):'')+row('صافي الشهر (نقدي)',R.net,R.net<0?'var(--bad)':'')+'</div>'+
+  '<div style="margin-top:8px">'+row('إيرادات محصّلة من العملاء',R.collected)+row('مصروفات المعرض',(0-R.expTotal||0))+(R.hasStock?row('مدفوع للموردين',(0-R.supPaid||0)):'')+(R.isA?row('مرتبات اتصرفت',(0-R.payPaid||0)):'')+row('صافي الشهر (نقدي)',R.net,R.net<0?'var(--bad)':'')+'</div>'+
   (R.hasStock?'<div class="sub" style="margin-top:10px">ربح العربيات المباعة في الشهر'+(loadingStock?' (بيحمّل…)':'')+'</div><div>'+row('عربيات اتباعت ('+R.soldN+')',R.soldRev)+row('تكلفتها',(0-R.soldCost||0))+row('ربح تقريبي',R.carProfit,R.carProfit<0?'var(--bad)':'')+'</div><div class="sub" style="margin-top:6px;font-size:12px">الربح بيتحسب من العربيات اللي حالتها «اتباع» وتاريخ بيعها في الشهر ده في قسم المخزون.</div>':'')+
   (cats.length?'<div class="sub" style="margin-top:10px">المصروفات حسب البند</div><div>'+cats.map(k=>row(esc(k),R.exp[k])).join('')+'</div>':'')+
   '</div>'+
@@ -2086,6 +2090,108 @@ function kzBindAcc(){
   const m=$('#kaM');if(m)m.onchange=()=>{KZ.aym=m.value;render()};
   const q=$('#kaQ');if(q)q.oninput=function(){KZ.aq=q.value.trim();$('#kaList').innerHTML=kzInvList();$$('[data-kainv]').forEach(b=>b.onclick=()=>kzInvOpen(b.dataset.kainv))};
   $$('[data-kainv]').forEach(b=>b.onclick=()=>kzInvOpen(b.dataset.kainv));
+}
+/* ---- الموظفين والمرتبات (للأدمن فقط) ---- */
+function kzEmps(){return (KZ.data.emp||[]).map(x=>Object.assign({id:x.id,branch:x.branch},x.doc))}
+function kzPayMap(ym){const m={};(KZ.data.pay||[]).forEach(x=>{if(x.doc.ym===ym)m[x.doc.emp]=Object.assign({id:x.id},x.doc)});return m}
+function kzPayRow(e,pm){const p=pm[e.id]||{};const base=p.base!=null?Number(p.base):Number(e.base)||0;const b=Number(p.bonus)||0,d=Number(p.deduct)||0,a=Number(p.advance)||0;return {base:base,bonus:b,deduct:d,advance:a,net:base+b-d-a,paid:!!p.paidDate,paidDate:p.paidDate||'',note:p.note||'',has:!!pm[e.id]}}
+function vKzHr(){
+  if(!isAdmin())return '<h2>الموظفين والمرتبات</h2><div class="empty">القسم ده لصاحب المعرض (الأدمن) بس.</div>';
+  ['emp','pay'].forEach(k=>{if(!KZ.data[k]&&!KZ.loading[k]&&!KZ.err[k])kzLoad(k)});
+  if(!KZ.hym)KZ.hym=todayISO().slice(0,7);
+  const tab=KZ.htab||'pay',E=kzEmps(),act=E.filter(e=>e.active!==false),pm=kzPayMap(KZ.hym);
+  let tot=0,paid=0,unpaid=0;act.forEach(e=>{const r=kzPayRow(e,pm);tot+=r.net;if(r.paid)paid+=r.net;else unpaid+=r.net});
+  const loading=(KZ.loading.emp||KZ.loading.pay)&&!(KZ.data.emp&&KZ.data.pay),err=KZ.err.emp||KZ.err.pay;
+  let body='';
+  if(tab==='emp'){
+    body='<div class="row" style="gap:8px;align-items:center;margin-bottom:8px"><div class="lbl" style="flex:1">الموظفين</div><button class="btn" id="khEmpNew" style="padding:9px 16px;font-size:16px">+ موظف</button></div>'+
+    (E.length?E.map(e=>'<div class="kzlead"><div class="t"><span>'+esc(e.name||'')+'</span><span class="kzst s'+(e.active===false?5:4)+'">'+(e.active===false?'متوقف':'شغال')+'</span></div><div class="m">'+[e.job?esc(e.job):'',e.branch?esc(e.branch):'',e.phone?'<span dir="ltr">'+esc(e.phone)+'</span>':''].filter(Boolean).join(' · ')+'<br>الأساسي: '+fmt(Number(e.base)||0)+(e.hire?' · تعيين: '+fmtSlash(e.hire):'')+(e.notes?'<br>'+esc(e.notes):'')+'</div><div class="a"><button data-khee="'+esc(e.id)+'">تعديل</button></div></div>').join(''):'<div class="empty">'+(loading?'بيحمّل…':'لسه مفيش موظفين. دوس «+ موظف».')+'</div>');
+  }else{
+    body='<div class="row" style="gap:8px;align-items:center;margin-bottom:8px"><div class="lbl" style="flex:1">كشف المرتبات</div><div style="flex:1">'+kzMonthSelH()+'</div></div>'+
+    (act.length?act.map(e=>{const r=kzPayRow(e,pm);return '<div class="kzlead"><div class="t"><span>'+esc(e.name||'')+'</span><span class="kzst s'+(r.paid?4:2)+'">'+(r.paid?'اتصرف':'لسه')+'</span></div><div class="m">'+(e.job?esc(e.job)+' · ':'')+'أساسي '+fmt(r.base)+(r.bonus?' · حافز '+fmt(r.bonus):'')+(r.deduct?' · خصم '+fmt(r.deduct):'')+(r.advance?' · سلفة '+fmt(r.advance):'')+'<br><b>الصافي: '+fmt(r.net)+'</b>'+(r.paid?' · '+fmtSlash(r.paidDate):'')+'</div><div class="a"><button data-khpe="'+esc(e.id)+'">تعديل الشهر</button><button data-khslip="'+esc(e.id)+'">قسيمة</button></div></div>'}).join(''):'<div class="empty">'+(loading?'بيحمّل…':'ضيف موظفين الأول من تبويب «الموظفين».')+'</div>')+
+    (act.length?'<button class="btn" id="khPrint" style="width:100%;margin-top:6px">طباعة كشف المرتبات</button>':'');
+  }
+  return '<h2>الموظفين والمرتبات</h2><div class="card"><div class="kv"><div><span>موظفين شغالين</span><b>'+act.length+'</b></div><div><span>إجمالي المرتبات</span><b>'+fmt(tot)+'</b></div><div><span>لسه ماتصرفش</span><b style="color:'+(unpaid>0?'var(--bad)':'inherit')+'">'+fmt(unpaid)+'</b></div></div></div>'+
+  '<div class="chips"><div class="chip'+(tab==='pay'?' on':'')+'" data-khtab="pay">كشف المرتبات</div><div class="chip'+(tab==='emp'?' on':'')+'" data-khtab="emp">الموظفين</div></div>'+(err?'<div class="err">'+esc(err)+'</div>':'')+'<div class="card">'+body+'</div>';
+}
+function kzMonthSelH(){const ms=[];const n=new Date();for(let k=0;k<24;k++){const d=new Date(n.getFullYear(),n.getMonth()-k,1);ms.push([d.getFullYear()+'-'+pad(d.getMonth()+1),MONTHS[d.getMonth()]+' '+d.getFullYear()])}
+  return '<select class="in sm" id="khM" style="font-size:16px">'+ms.map(m=>'<option value="'+m[0]+'"'+(m[0]===KZ.hym?' selected':'')+'>'+m[1]+'</option>').join('')+'</select>'}
+function kzEmpModal(id){
+  if(!isAdmin())return deny();
+  const cur=id?(KZ.data.emp||[]).find(x=>x.id===id):null;if(id&&!cur)return;
+  const e=cur?Object.assign({branch:cur.branch},cur.doc):{active:true,branch:ME.branch||''};
+  const d=modal('<h3>'+(id?'تعديل موظف':'موظف جديد')+'</h3>'+
+  '<label class="f" style="margin-top:8px">الاسم</label><input class="in sm" id="keName" value="'+esc(e.name||'')+'">'+
+  '<label class="f">الوظيفة</label><input class="in sm" id="keJob" value="'+esc(e.job||'')+'">'+
+  '<label class="f">الموبايل</label><input class="in sm" id="kePhone" inputmode="tel" dir="ltr" value="'+esc(e.phone||'')+'">'+
+  '<label class="f">المرتب الأساسي الشهري</label><input class="in sm" id="keBase" inputmode="decimal" value="'+(e.base||'')+'">'+
+  '<label class="f">تاريخ التعيين (اختياري)</label><input class="in sm" type="date" id="keHire" value="'+esc(e.hire||'')+'">'+
+  kzBranchField('keBr',e.branch)+
+  '<label class="f">الحالة</label><select class="in sm" id="keAct"><option value="1"'+(e.active!==false?' selected':'')+'>شغال</option><option value="0"'+(e.active===false?' selected':'')+'>متوقف</option></select>'+
+  '<label class="f">ملاحظات</label><input class="in sm" id="keNotes" value="'+esc(e.notes||'')+'">'+
+  '<div class="err" id="keErr"></div><div class="row" style="margin-top:10px;gap:10px"><button class="btn" id="keSave" style="flex:2">حفظ</button><button class="btn2" id="keCancel" style="flex:1">إلغاء</button></div>'+
+  (id?'<button class="btn2" id="keDel" style="margin-top:10px;width:100%;color:var(--bad)">مسح الموظف</button>':''));
+  const g=k=>d.querySelector('#'+k).value.trim(),E=d.querySelector('#keErr');
+  d.querySelector('#keCancel').onclick=()=>d.remove();
+  d.querySelector('#keSave').onclick=async function(){
+    if(g('keName').length<2){E.textContent='اكتب الاسم';return}
+    const base=toNum(g('keBase'));if(!(base>=0)||!g('keBase')){E.textContent='اكتب المرتب الأساسي';return}
+    const hire=g('keHire');if(hire&&!/^\d{4}-\d\d-\d\d$/.test(hire)){E.textContent='راجع تاريخ التعيين';return}
+    const doc={name:g('keName'),job:g('keJob'),phone:g('kePhone'),base:base,hire:hire,branch:g('keBr'),active:g('keAct')==='1',notes:g('keNotes')};
+    this.disabled=true;E.textContent='';
+    try{await kzSave('emp',id||('e'+Date.now().toString(36)+Math.random().toString(36).slice(2,5)),doc);d.remove();render();toast('اتحفظ')}catch(x){this.disabled=false;E.textContent=x.message||'ما اتحفظش'}
+  };
+  const del=d.querySelector('#keDel');if(del)del.onclick=async function(){if(!confirm('تمسح الموظف ده؟ كشوف المرتبات القديمة بتفضل محفوظة.'))return;try{await kzDel('emp',id);d.remove();render();toast('اتمسح')}catch(x){E.textContent=x.message||'ما اتمسحش'}};
+}
+function kzPayModal2(eid){
+  if(!isAdmin())return deny();
+  const e=kzEmps().find(x=>x.id===eid);if(!e)return;
+  const pm=kzPayMap(KZ.hym),r=kzPayRow(e,pm),pid='pay_'+KZ.hym+'_'+eid;
+  const d=modal('<h3>'+esc(e.name)+' — '+MONTHS[Number(KZ.hym.slice(5,7))-1]+' '+KZ.hym.slice(0,4)+'</h3>'+
+  '<label class="f" style="margin-top:8px">الأساسي</label><input class="in sm" id="kmBase" inputmode="decimal" value="'+r.base+'">'+
+  '<label class="f">حافز / عمولة</label><input class="in sm" id="kmBonus" inputmode="decimal" value="'+(r.bonus||'')+'" placeholder="0">'+
+  '<label class="f">خصم</label><input class="in sm" id="kmDed" inputmode="decimal" value="'+(r.deduct||'')+'" placeholder="0">'+
+  '<label class="f">سلفة</label><input class="in sm" id="kmAdv" inputmode="decimal" value="'+(r.advance||'')+'" placeholder="0">'+
+  '<div class="sub" style="margin-top:8px">الصافي: <b id="kmNet">'+fmt(r.net)+'</b></div>'+
+  '<label class="f">اتصرف بتاريخ (سيبه فاضي لو لسه)</label><input class="in sm" type="date" id="kmPaid" value="'+esc(r.paidDate)+'">'+
+  '<label class="f">ملاحظة</label><input class="in sm" id="kmNote" value="'+esc(r.note)+'">'+
+  '<div class="err" id="kmErr"></div><div class="row" style="margin-top:10px;gap:10px"><button class="btn" id="kmSave" style="flex:2">حفظ</button><button class="btn2" id="kmCancel" style="flex:1">إلغاء</button></div>');
+  const v=k=>{const s=d.querySelector('#'+k).value.trim();return s?toNum(s):0},E=d.querySelector('#kmErr');
+  const upd=()=>{d.querySelector('#kmNet').textContent=fmt(v('kmBase')+v('kmBonus')-v('kmDed')-v('kmAdv'))};
+  ['kmBase','kmBonus','kmDed','kmAdv'].forEach(k=>d.querySelector('#'+k).oninput=upd);
+  d.querySelector('#kmCancel').onclick=()=>d.remove();
+  d.querySelector('#kmSave').onclick=async function(){
+    const base=v('kmBase'),b=v('kmBonus'),dd=v('kmDed'),a=v('kmAdv');
+    if([base,b,dd,a].some(x=>!(x>=0))){E.textContent='راجع الأرقام';return}
+    if(base+b-dd-a<0){E.textContent='الصافي سالب، راجع الخصم والسلفة';return}
+    const pd=d.querySelector('#kmPaid').value;if(pd&&!/^\d{4}-\d\d-\d\d$/.test(pd)){E.textContent='راجع تاريخ الصرف';return}
+    const doc={emp:eid,ym:KZ.hym,base:base,bonus:b,deduct:dd,advance:a,net:base+b-dd-a,paidDate:pd,note:d.querySelector('#kmNote').value.trim(),branch:e.branch||''};
+    this.disabled=true;E.textContent='';
+    try{await kzSave('pay',pid,doc);d.remove();render();toast('اتحفظ')}catch(x){this.disabled=false;E.textContent=x.message||'ما اتحفظش'}
+  };
+}
+function kzSheetHtml(){
+  const E=kzEmps().filter(e=>e.active!==false),pm=kzPayMap(KZ.hym);let T={base:0,bonus:0,deduct:0,advance:0,net:0};
+  const rows=E.map((e,i)=>{const r=kzPayRow(e,pm);for(const k in T)T[k]+=r[k];return '<tr><td>'+(i+1)+'</td><td class="n">'+esc(e.name)+'</td><td>'+esc(e.job||'')+'</td><td>'+fmt(r.base)+'</td><td>'+(r.bonus?fmt(r.bonus):'')+'</td><td>'+(r.deduct?fmt(r.deduct):'')+'</td><td>'+(r.advance?fmt(r.advance):'')+'</td><td><b>'+fmt(r.net)+'</b></td><td style="width:70px"></td></tr>'}).join('');
+  return docHead()+'<div class="dtop"><span>كشف مرتبات</span><span>الشهر : <b>'+MONTHS[Number(KZ.hym.slice(5,7))-1]+' '+KZ.hym.slice(0,4)+'</b></span><span>التاريخ : <b>'+fmtSlash(todayISO())+'</b></span></div><div class="dtitle">كشف مرتبات الموظفين</div>'+
+  '<table class="rt"><tr><th>م</th><th>الاسم</th><th>الوظيفة</th><th>الأساسي</th><th>حافز</th><th>خصم</th><th>سلفة</th><th>الصافي</th><th>التوقيع</th></tr>'+rows+'<tr class="tot"><td colspan="3">الإجمالي</td><td>'+fmt(T.base)+'</td><td>'+fmt(T.bonus)+'</td><td>'+fmt(T.deduct)+'</td><td>'+fmt(T.advance)+'</td><td>'+fmt(T.net)+'</td><td></td></tr></table>';
+}
+function kzSlipHtml(eid){
+  const e=kzEmps().find(x=>x.id===eid),r=kzPayRow(e,kzPayMap(KZ.hym));
+  const ln=(a,b)=>'<div class="ln"><b>'+a+' /</b><span class="fl">'+esc(b)+'</span></div>';
+  return docHead()+'<div class="dtop"><span>قسيمة مرتب</span><span>الشهر : <b>'+MONTHS[Number(KZ.hym.slice(5,7))-1]+' '+KZ.hym.slice(0,4)+'</b></span><span>التاريخ : <b>'+fmtSlash(todayISO())+'</b></span></div><div class="dtitle">قسيمة مرتب</div>'+
+  ln('اسم الموظف',e.name)+ln('الوظيفة',e.job||'')+ln('الفرع',e.branch||'')+'<div class="dsec">تفاصيل المرتب</div>'+ln('المرتب الأساسي',fmt(r.base)+' جنيه')+ln('حافز / عمولة',fmt(r.bonus)+' جنيه')+ln('خصم',fmt(r.deduct)+' جنيه')+ln('سلفة',fmt(r.advance)+' جنيه')+ln('صافي المرتب',fmt(r.net)+' جنيه')+ln('فقط وقدره',tafqeet(r.net))+
+  '<div class="ln" style="margin-top:34px"><b>توقيع الموظف /</b><span class="fl"></span><b>توقيع المحاسب /</b><span class="fl"></span></div>';
+}
+function kzBindHr(){
+  const $=s=>app.querySelector(s),$$=s=>app.querySelectorAll(s);
+  $$('[data-khtab]').forEach(c=>c.onclick=()=>{KZ.htab=c.dataset.khtab;render()});
+  const m=$('#khM');if(m)m.onchange=()=>{KZ.hym=m.value;render()};
+  const n=$('#khEmpNew');if(n)n.onclick=()=>kzEmpModal(null);
+  $$('[data-khee]').forEach(b=>b.onclick=()=>kzEmpModal(b.dataset.khee));
+  $$('[data-khpe]').forEach(b=>b.onclick=()=>kzPayModal2(b.dataset.khpe));
+  $$('[data-khslip]').forEach(b=>b.onclick=()=>openDocPreview({title:'قسيمة مرتب',css:DOC_CSS+REPORT_CSS,paper:{size:'A4',orient:'portrait'},body:kzSlipHtml(b.dataset.khslip),keep:function(){}}));
+  const p=$('#khPrint');if(p)p.onclick=()=>openDocPreview({title:'كشف مرتبات '+KZ.hym,css:DOC_CSS+REPORT_CSS,paper:{size:'A4',orient:'portrait'},body:kzSheetHtml(),keep:function(){}});
 }
 /* ===== التقرير الشهري (لصاحب الشركة) ===== */
 const REPORT_CSS='.rsum{display:flex;gap:8px;margin:8px 0 4px}'+
