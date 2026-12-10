@@ -853,6 +853,11 @@ function rateInfo(c){
   const financed=Math.max(0,base-down);
   const mode=(c.rateMode==='auto')?'auto':((c.rateMode==='yearly')?'yearly':'once');
   const annual=(mode==='auto')?((c.annual!=null&&String(c.annual).trim()!=='')?(Number(c.annual)||0):annualRate()):0;
+  /* أساس الحساب بيتحفظ مع العقد: 'financed' على المبلغ الممول، 'price' على سعر العربية.
+     الأوتوماتيك دايمًا على الممول. اليدوي بياخد أساسه من العقد نفسه، والعقد القديم اللي
+     ملهاش أساس متسجل بيتقرا بأساسه القديم (سعر العربية) لحد ما حد يحوّله بنفسه. */
+  const baseKey=(mode==='auto')?'financed':((c.rateBase==='financed')?'financed':'price');
+  const calcBase=(baseKey==='financed')?financed:base;
   let rate=0,interest=0;
   if(mode==='auto'){
     if(annual>0&&months>0)rate=Math.round(annual*(months/12)*100)/100;
@@ -860,11 +865,11 @@ function rateInfo(c){
   }else{
     rate=Number(c.rate||0)||0;
     const years=months/12;
-    if(rate>0&&financed>0)interest=Math.round(((mode==='yearly')?(financed*rate/100*years):(financed*rate/100))*100)/100;
+    if(rate>0&&calcBase>0)interest=Math.round(((mode==='yearly')?(calcBase*rate/100*years):(calcBase*rate/100))*100)/100;
   }
   const sale=base+interest;
   const total=Math.max(0,sale-down);
-  return {rate:rate,mode:mode,annual:annual,base:base,down:down,financed:financed,months:months,years:months/12,interest:interest,sale:sale,total:total};
+  return {rate:rate,mode:mode,annual:annual,base:base,down:down,financed:financed,baseKey:baseKey,calcBase:calcBase,months:months,years:months/12,interest:interest,sale:sale,total:total};
 }
 function saleTotal(c){return rateInfo(c).sale}
 function effMonthly(c){
@@ -876,7 +881,8 @@ function rateTxt(c){
   const r=rateInfo(c);
   if(!(r.rate>0))return '';
   if(r.mode==='auto')return fmtPct(r.rate)+'% (سنوي '+fmtPct(r.annual)+'% × '+fmtPct(r.months/12)+' سنة)';
-  return r.mode==='yearly'?(r.rate+'% سنوي × '+(Math.round(r.years*100)/100)+' سنة'):(r.rate+'% مرة واحدة على المبلغ الممول');
+  const onTxt=(r.baseKey==='financed')?'المبلغ الممول':'سعر العربية';
+  return r.mode==='yearly'?(r.rate+'% سنوي × '+(Math.round(r.years*100)/100)+' سنة على '+onTxt):(r.rate+'% مرة واحدة على '+onTxt);
 }
 function schedule(c){
   const y=parse(c.firstDue).getFullYear(),m=parse(c.firstDue).getMonth();
@@ -1475,6 +1481,9 @@ function vCustomer(id){
   </div>
   <div class="card"><div class="row"><b>الفايدة</b><span class="sub">${ri.rate>0?esc(rateTxt(c)):'مفيش فايدة'}</span></div>
    <div id="rateCalc" style="margin-top:10px">${rateBreakdownHtml(c)}</div>
+   ${ri.mode==='auto'?'':(ri.baseKey==='price'
+     ?'<div class="sub" style="margin-top:8px;color:var(--warn)">العقد ده محسوب على أساس <b>سعر العربية</b> زي العقود القديمة، عشان أرقامه تفضل زي ما هي. <button class="btn2" id="baseSwitch" style="width:100%;margin-top:6px">حوّل الأساس للمبلغ الممول</button></div>'
+     :'<div class="sub" style="margin-top:8px">الأساس: <b>المبلغ الممول</b> (سعر العربية − المقدم).</div>')}
    <div class="row" style="gap:8px;align-items:flex-end;margin-top:10px">
     <label class="f" style="flex:1">طريقة الحساب<select class="in sm" id="rateMode"><option value="auto"${ri.mode==='auto'?' selected':''}>أوتوماتيك (سنوي ${fmtPct(annualRate())}%)</option><option value="once"${ri.mode==='once'?' selected':''}>مرة واحدة على المبلغ الممول</option><option value="yearly"${ri.mode==='yearly'?' selected':''}>سنوية × عدد السنين</option></select></label>
     <label class="f" id="rateBox" style="flex:0 0 108px;display:${ri.mode==='auto'?'none':'block'}">النسبة %<input class="in sm" id="rateIn" inputmode="decimal" value="${c.rate==null?'':esc(String(c.rate))}" placeholder="0"></label>
@@ -1615,6 +1624,7 @@ function addCustModal(){
     const monthly=effMonthly(tmp)||Math.max(0,Math.round((price-down)/months));
     const c={id:'c'+(maxId+1),name,phone,guarantor:guar,branch,vehicle:{kind,model,year,cost:null},carKindText:kind,price,down,months,monthly:monthly,dueDay:day,firstDue:first,downDate:todayISO(),payments:[],blocked:false,note:'',rate:rate>0?String(rate):'',rateMode:rateMode};
     if(rateMode==='auto')c.annual=String(annualRate());
+    c.rateBase='financed';
     const vin=g('ncVin'),eng=g('ncEng');if(vin)c.vin=vin;if(eng)c.engine=eng;
     if(down>0)c.payments.push({id:nid(),amount:down,date:c.downDate,note:'مقدم'});
     S.customers.push(c);
@@ -2771,6 +2781,17 @@ function bind(h){
       };
       ri2.oninput=prev;rm2.onchange=prev;prev();
     }
+    const bs2=$('#baseSwitch');
+    if(bs2)bs2.onclick=async function(){
+      if(!can('customers','edit'))return deny();
+      if(!confirm('تحويل الأساس للمبلغ الممول بيغيّر مبلغ الفايدة والقسط على العقد ده. تحوّل؟'))return;
+      const before=c.rateBase;
+      c.rateBase='financed';
+      bs2.disabled=true;bs2.textContent='بيتحفظ…';
+      const r=await saveNow(c);
+      if(!r.ok){if(before===undefined)delete c.rateBase;else c.rateBase=before;bs2.disabled=false;bs2.textContent='حوّل الأساس للمبلغ الممول';toast('ماحفظتش: '+r.err);return}
+      toast('الأساس بقى المبلغ الممول ✔');render();
+    };
     if(rs2)rs2.onclick=async function(){
       if(!can('customers','edit'))return deny();
       const v=String(ri2.value||'').trim(),mo=rm2.value;
