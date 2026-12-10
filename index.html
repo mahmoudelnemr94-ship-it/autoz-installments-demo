@@ -103,6 +103,8 @@ nav a[data-k="kz"]{font-size:11px;line-height:1.2;padding-inline:2px}
 .up{display:block;width:100%;border:1.5px dashed var(--line);border-radius:14px;padding:14px;text-align:center;color:var(--mut);font-weight:700;margin-top:10px;cursor:pointer;background:none}
 .authbox{max-width:420px;margin:0 auto;padding:14px 2px}
 .inq{max-width:560px;margin:0 auto;padding:16px 12px 40px}
+body.inqmode nav{display:none}
+body.inqmode header .back{display:none}
 .inq .top{text-align:center;margin-bottom:14px}
 .inq .top .b{font-size:22px;font-weight:800;letter-spacing:.3px}
 .inq .top .s{color:var(--mut);font-size:14px;margin-top:4px;line-height:1.7}
@@ -1652,6 +1654,7 @@ function addCustModal(){
 /* ---------- auth ---------- */
 function updateMeChip(){const b=document.getElementById('meBtn');if(!b)return;if(!ME){b.style.display='none';return}b.style.display='block';b.textContent=isAdmin()?(ME.name||'الإدارة'):(ME.branch||ME.name||'')}
 async function enterApp(){
+  document.body.classList.remove('inqmode');
   document.body.classList.remove('auth');
   loadCache();loadAnnualLocal();updateMeChip();render();startPoll();loadAnnualRate();
   try{
@@ -1665,6 +1668,7 @@ async function enterApp(){
   if(isAdmin())setTimeout(xlAutoWeekly,4000);
 }
 async function showAuth(msg){
+  document.body.classList.remove('inqmode');
   document.body.classList.add('auth');
   const el=document.getElementById('app');
   el.innerHTML='<div class="empty">لحظة…</div>';
@@ -1737,6 +1741,7 @@ function inqWhen(v){
 const INQ_BUDGETS=['أقل من 300 ألف','300 - 500 ألف','500 - 750 ألف','أكتر من 750 ألف'];
 let INQ={budget:'',pay:''};
 function showInqForm(){
+  document.body.classList.add('inqmode');
   if(TOKEN){try{rpc('inst_logout',{p_token:TOKEN})}catch(e){}TOKEN=null;ME=null;try{localStorage.removeItem(TOK_KEY)}catch(e){}clearInterval(pollTimer);const ob=document.getElementById('offbar');if(ob)ob.remove()}
   document.body.classList.remove('auth');
   const el=document.getElementById('app');
