@@ -3116,10 +3116,16 @@ function ctrlLoad(){
     return;
   }
   if(ctrlTab()==='notif'){
-    Promise.all([rpc('inst_notif_list',{p_token:TOKEN,p_limit:120}),rpc('inst_setting_get',{p_token:TOKEN,p_key:'notif_min'})])
+    Promise.all([
+      rpc('inst_notif_list',{p_token:TOKEN,p_limit:120}),
+      rpc('inst_setting_get',{p_token:TOKEN,p_key:'notif_min'}).catch(function(e){
+        if(/الإعداد ده مش موجود|setting.*not found/i.test(String(e&&e.message||'')))return null;
+        throw e;
+      })
+    ])
       .then(function(r){
         CTRL.notifs=r[0]||[];const v=r[1];
-        CTRL.min=(v==null||v==='')?5000:Number(typeof v==='object'?(v.v||0):v);
+        CTRL.min=(v==null||v==='')?5000:Number(typeof v==='object'?(v.v||5000):v);
         onCtrl();
       })
       .catch(function(e){CTRL.err=e.message||'مشكلة في التحميل';onCtrl()});
