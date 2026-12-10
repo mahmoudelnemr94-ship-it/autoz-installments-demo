@@ -1794,72 +1794,122 @@ async function xlKz(kind){
   try{const r=await rpc('inst_kz_list',{p_token:TOKEN,p_kind:kind});return r||[]}catch(e){return []}
 }
 async function buildExcel(){
-  const A=all(),T=[];
-  /* العملاء */
-  const h1=['كود العميل','الاسم','التليفون','الرقم القومي','الفرع','العنوان','عنوان السكن','البلد','اسم الضامن','تليفون الضامن','الرقم القومي للضامن','عنوان الضامن','تاريخ البيع','تاريخ التسليم','تاريخ تسليم الأوراق','حفظ الملكية','السيارة باسم','رقم الملف','رقم الصفحة','ملاحظات'];
-  T.push({name:'العملاء',widths:[14,26,14,20,14,30,28,14,24,16,20,26,12,12,12,26,26,10,10,30],
-    rows:[h1.map(xlH)].concat(A.map(function(x){const c=x.c;return [xlT(c.id),xlT(cname(c)),xlT(c.phone),xlT(c.nid),xlT(c.branch),xlT(c.idAddress||c.address),xlT(c.homeAddress),xlT(c.town),xlT(c.guarantor),xlT(c.guarPhone),xlT(c.guarNid),xlT(c.guarAddr),xlD(c.saleDate),xlD(c.deliveryDate),xlD(c.papersDate),xlT(c.ownershipKept),xlT(c.carNamedTo),xlNT(c.fileNo),xlNT(c.pageNo),xlT(c.note)]}))});
-  /* العقود */
-  const h2=['رقم الملف','الاسم','الفرع','نوع السيارة','الموديل','السنة','اللون','رقم اللوحة','الشاسيه','الماتور','المورد','سعر السيارة','الفايدة','سعر البيع بالتقسيط','المقدم','عدد الأقساط','القسط الشهري','تاريخ أول قسط','يوم التحصيل','تاريخ البيع'];
-  T.push({name:'العقود',widths:[10,26,14,20,22,8,12,16,20,18,20,14,12,18,12,12,14,14,12,12],
-    rows:[h2.map(xlH)].concat(A.map(function(x){const c=x.c,r=rateInfo(c);return [xlNT(c.fileNo),xlT(cname(c)),xlT(c.branch),xlT(c.carKindText||(c.vehicle&&c.vehicle.kind)),xlT(c.vehicle&&c.vehicle.model),xlNT(c.vehicle&&c.vehicle.year),xlT(c.color),xlT(c.plate),xlT(c.vin),xlT(c.engine),xlT(c.supplier),xlN(r.base),xlN(r.interest),xlN(r.sale),xlN(c.down),xlI(c.months),xlN(effMonthly(c)),xlD(c.firstDue),xlI(c.dueDay),xlD(c.saleDate)]}))});
-  /* الأقساط */
-  const h3=['رقم الملف','الاسم','رقم القسط','تاريخ الاستحقاق','قيمة القسط','المدفوع','المتبقي','الحالة'];
+  const A=all();
+  const T=[];
+  const cnameOf=function(c){return cname(c)};
+  const phoneOf=function(c){return xlT(c.phone)};
+  const recOf=function(cid){return (RECEIPTS||[]).filter(function(r){return r.customer_id===cid})};
+  /* ---------- ملف كل عميل: صف واحد لكل عميل بكل حاجة ---------- */
+  const KNOWN=['name','phone','nid','branch','idAddress','homeAddress','address','town','guarantor','guarNid','guarPhone','guarAddr','vehicle','color','plate','vin','engine','supplier','cond','saleDate','deliveryDate','papersDate','ownershipKept','carNamedTo','fileNo','pageNo','note','price','down','months','monthly','dueDay','firstDue','downDate','payments','notes','rate','rateMode','blocked','carKindText'];
+  const extra=[];
+  A.forEach(function(x){Object.keys(x.c||{}).forEach(function(k){if(KNOWN.indexOf(k)<0&&extra.indexOf(k)<0)extra.push(k)})});
+  const hAll=['كود العميل','رقم الملف','رقم الصفحة','اسم العميل','التليفون','الرقم القومي','الفرع','البلد','عنوان البطاقة','عنوان السكن','محظور؟',
+    'اسم الضامن','تليفون الضامن','الرقم القومي للضامن','عنوان الضامن',
+    'نوع السيارة','الموديل','السنة','اللون','رقم اللوحة','الشاسيه','الماتور','المورد','زيرو/مستعمل','تكلفة السيارة',
+    'تاريخ البيع','تاريخ التسليم','تاريخ تسليم الأوراق','حفظ الملكية','السيارة باسم',
+    'سعر السيارة في العقد','نسبة الفايدة','نوع الفايدة','قيمة الفايدة','سعر البيع بالتقسيط','المقدم','تاريخ المقدم','عدد الأقساط','القسط الشهري','تاريخ أول قسط','يوم التحصيل',
+    'إجمالي المدفوع','المتبقي','عدد الأقساط المدفوعة','عدد الأقساط المتبقية','عدد الأقساط المتأخرة','قيمة المتأخرات','حالة الحساب','تاريخ آخر دفعة','عدد الدفعات',
+    'عدد الكمبيالات','إجمالي الكمبيالات','عدد الشيكات','ملخص الشيكات',
+    'عدد الصور','أسماء ملفات الصور','ملاحظة العميل'];
+  extra.forEach(function(k){hAll.push('حقل إضافي: '+k)});
+  const wAll=[14,10,10,26,14,20,14,14,30,28,8,24,16,20,26,20,22,8,12,16,20,18,20,12,14,12,12,12,26,26,14,12,12,14,18,12,12,12,14,14,12,16,14,12,14,14,14,14,12,14,12,14,14,40,10,40,30];
+  extra.forEach(function(){wAll.push(16)});
+  const rowsAll=[hAll.map(xlH)];
+  A.forEach(function(x){
+    const c=x.c,i=x.i;
+    const items=(i.items||[]).filter(function(it){return it.n});
+    const paidItems=items.filter(function(it){return it.state==='paid'}).length;
+    const remItems=items.filter(function(it){return it.rem>0.005}).length;
+    const pays=c.payments||[];
+    const lastPay=pays.slice().sort(function(a,b){return String(a.date)<String(b.date)?1:-1})[0];
+    const notes=c.notes||[];
+    const chqs=(S.cheques||[]).filter(function(q){return q.customer===c.id});
+    const rcs=recOf(c.id);
+    const r=rateInfo(c);
+    const row=[xlT(c.id),xlNT(c.fileNo),xlNT(c.pageNo),xlT(cnameOf(c)),phoneOf(c),xlT(c.nid),xlT(c.branch),xlT(c.town),xlT(c.idAddress||c.address),xlT(c.homeAddress),xlT(c.blocked?'أيوه':'لأ'),
+      xlT(c.guarantor),xlT(c.guarPhone),xlT(c.guarNid),xlT(c.guarAddr),
+      xlT(c.carKindText||(c.vehicle&&c.vehicle.kind)),xlT(c.vehicle&&c.vehicle.model),xlNT(c.vehicle&&c.vehicle.year),xlT(c.color),xlT(c.plate),xlT(c.vin),xlT(c.engine),xlT(c.supplier),xlT(c.cond==='zero'?'زيرو':(c.cond==='used'?'مستعمل':'')),xlN(c.vehicle&&c.vehicle.cost),
+      xlD(c.saleDate),xlD(c.deliveryDate),xlD(c.papersDate),xlT(c.ownershipKept),xlT(c.carNamedTo),
+      xlN(r.base),xlN(r.rate),xlT(r.mode==='yearly'?'سنوي':'مرة واحدة'),xlN(r.interest),xlN(r.sale),xlN(c.down),xlD(c.downDate),xlI(c.months),xlN(effMonthly(c)),xlD(c.firstDue),xlI(c.dueDay),
+      xlN(i.paid),xlN(i.remaining),xlI(paidItems),xlI(remItems),xlI(i.lateCount),xlN(i.overdue),xlT((stBadge[i.status]||['',''])[0]),xlD(lastPay&&lastPay.date),xlI(pays.length),
+      xlI(notes.length),xlN(notes.reduce(function(s,n){return s+(Number(n.amount)||0)},0)),xlI(chqs.length),
+      xlT(chqs.map(function(q){return (q.status==='paid'?'اتحصّل':(q.status==='late'?'متأخر':'لسه'))}).join(' · ')),
+      xlI(rcs.length),xlT(rcs.map(function(rr){return rr.label||rr.path||rr.id}).join(' | ')),xlT(c.note)];
+    extra.forEach(function(k){const v=c[k];row.push(v===null||v===undefined?'':(typeof v==='object'?JSON.stringify(v):String(v)))});
+    rowsAll.push(row);
+  });
+  T.push({name:'ملف كل عميل',widths:wAll,rows:rowsAll});
+
+  /* ---------- العملاء ---------- */
+  const h1=['كود العميل','رقم الملف','اسم العميل','التليفون','الرقم القومي','الفرع','العنوان','عنوان السكن','البلد','اسم الضامن','تليفون الضامن','الرقم القومي للضامن','عنوان الضامن','تاريخ البيع','تاريخ التسليم','تاريخ تسليم الأوراق','حفظ الملكية','السيارة باسم','رقم الصفحة','ملاحظات'];
+  T.push({name:'العملاء',widths:[14,10,26,14,20,14,30,28,14,24,16,20,26,12,12,12,26,26,10,30],
+    rows:[h1.map(xlH)].concat(A.map(function(x){const c=x.c;return [xlT(c.id),xlNT(c.fileNo),xlT(cnameOf(c)),phoneOf(c),xlT(c.nid),xlT(c.branch),xlT(c.idAddress||c.address),xlT(c.homeAddress),xlT(c.town),xlT(c.guarantor),xlT(c.guarPhone),xlT(c.guarNid),xlT(c.guarAddr),xlD(c.saleDate),xlD(c.deliveryDate),xlD(c.papersDate),xlT(c.ownershipKept),xlT(c.carNamedTo),xlNT(c.pageNo),xlT(c.note)]}))});
+  /* ---------- العقود ---------- */
+  const h2=['رقم الملف','اسم العميل','التليفون','الفرع','نوع السيارة','الموديل','السنة','اللون','رقم اللوحة','الشاسيه','الماتور','المورد','سعر السيارة','نسبة الفايدة','قيمة الفايدة','سعر البيع بالتقسيط','المقدم','عدد الأقساط','القسط الشهري','تاريخ أول قسط','يوم التحصيل','تاريخ البيع'];
+  T.push({name:'العقود',widths:[10,26,14,14,20,22,8,12,16,20,18,20,14,12,14,18,12,12,14,14,12,12],
+    rows:[h2.map(xlH)].concat(A.map(function(x){const c=x.c,r=rateInfo(c);return [xlNT(c.fileNo),xlT(cnameOf(c)),phoneOf(c),xlT(c.branch),xlT(c.carKindText||(c.vehicle&&c.vehicle.kind)),xlT(c.vehicle&&c.vehicle.model),xlNT(c.vehicle&&c.vehicle.year),xlT(c.color),xlT(c.plate),xlT(c.vin),xlT(c.engine),xlT(c.supplier),xlN(r.base),xlN(r.rate),xlN(r.interest),xlN(r.sale),xlN(c.down),xlI(c.months),xlN(effMonthly(c)),xlD(c.firstDue),xlI(c.dueDay),xlD(c.saleDate)]}))});
+  /* ---------- الأقساط ---------- */
+  const h3=['رقم الملف','اسم العميل','التليفون','رقم القسط','تاريخ الاستحقاق','قيمة القسط','المدفوع','المتبقي','الحالة'];
   const r3=[];
   A.forEach(function(x){const c=x.c;x.i.items.forEach(function(it){if(!it.n)return;
-    r3.push([xlNT(c.fileNo),xlT(cname(c)),xlI(it.n),xlD(it.date),xlN(it.amount),xlN(it.paid),xlN(it.rem),xlT((sLabel[it.state]||['',''])[0])])})});
-  T.push({name:'الأقساط',widths:[10,26,10,14,14,14,14,12],rows:[h3.map(xlH)].concat(r3)});
-  /* الدفعات */
-  const h4=['رقم الملف','الاسم','التاريخ','المبلغ','البيان'];
+    r3.push([xlNT(c.fileNo),xlT(cnameOf(c)),phoneOf(c),xlI(it.n),xlD(it.date),xlN(it.amount),xlN(it.paid),xlN(it.rem),xlT((sLabel[it.state]||['',''])[0])])})});
+  T.push({name:'الأقساط',widths:[10,26,14,10,14,14,14,14,12],rows:[h3.map(xlH)].concat(r3)});
+  /* ---------- الدفعات ---------- */
+  const h4=['رقم الملف','اسم العميل','التليفون','التاريخ','المبلغ','البيان'];
   const r4=[];
   A.forEach(function(x){const c=x.c;(c.payments||[]).forEach(function(p){
-    r4.push([xlNT(c.fileNo),xlT(cname(c)),xlD(p.date),xlN(p.amount),xlT(p.note)])})});
-  T.push({name:'الدفعات',widths:[10,26,14,14,24],rows:[h4.map(xlH)].concat(r4)});
-  /* الكمبيالات */
-  const h5=['رقم الملف','الاسم','رقم الكمبيالة','النوع','المبلغ','تاريخ الاستحقاق','تاريخ التسجيل','بواسطة'];
+    r4.push([xlNT(c.fileNo),xlT(cnameOf(c)),phoneOf(c),xlD(p.date),xlN(p.amount),xlT(p.note)])})});
+  T.push({name:'الدفعات',widths:[10,26,14,14,14,24],rows:[h4.map(xlH)].concat(r4)});
+  /* ---------- الكمبيالات ---------- */
+  const h5=['رقم الملف','اسم العميل','التليفون','رقم الكمبيالة','النوع','المبلغ','تاريخ الاستحقاق','تاريخ التسجيل','بواسطة'];
   const r5=[];
   A.forEach(function(x){const c=x.c;(c.notes||[]).forEach(function(n){
-    r5.push([xlNT(c.fileNo),xlT(cname(c)),xlI(n.no),xlT(n.kind==='total'?'إجمالي':('قسط '+(n.n||''))),xlN(n.amount),xlD(n.due),xlD(n.at),xlT(n.by)])})});
-  T.push({name:'الكمبيالات',widths:[10,26,12,14,14,14,14,18],rows:[h5.map(xlH)].concat(r5)});
-  /* إقرارات الاستلام */
-  const h6=['رقم الملف','الاسم','الفرع','نوع السيارة','الموديل','رقم اللوحة','الشاسيه','الماتور','اللون','تاريخ التسليم','تاريخ البيع'];
-  T.push({name:'إقرارات الاستلام',widths:[10,26,14,20,22,16,20,18,12,14,14],
-    rows:[h6.map(xlH)].concat(A.map(function(x){const c=x.c;return [xlNT(c.fileNo),xlT(cname(c)),xlT(c.branch),xlT(c.carKindText||(c.vehicle&&c.vehicle.kind)),xlT(c.vehicle&&c.vehicle.model),xlT(c.plate),xlT(c.vin),xlT(c.engine),xlT(c.color),xlD(c.deliveryDate),xlD(c.saleDate)]}))});
-  /* الشيكات */
-  const h7=['الاسم','رقم الشيك','البنك','المبلغ','التاريخ','الحالة'];
-  const custName=function(id){const c=S.customers.find(function(z){return z.id===id});return c?cname(c):''};
-  T.push({name:'الشيكات',widths:[26,16,24,14,14,14],
-    rows:[h7.map(xlH)].concat((S.cheques||[]).map(function(q){return [xlT(custName(q.customer)),xlT(q.number),xlT(q.bank),xlN(q.amount),xlD(q.date),xlT(q.status==='paid'?'اتحصّل':(q.status==='late'?'متأخر':'لسه'))]}))});
-  /* المصروفات */
+    r5.push([xlNT(c.fileNo),xlT(cnameOf(c)),phoneOf(c),xlI(n.no),xlT(n.kind==='total'?'إجمالي':('قسط '+(n.n||''))),xlN(n.amount),xlD(n.due),xlD(n.at),xlT(n.by)])})});
+  T.push({name:'الكمبيالات',widths:[10,26,14,12,14,14,14,14,18],rows:[h5.map(xlH)].concat(r5)});
+  /* ---------- إقرارات الاستلام ---------- */
+  const h6=['رقم الملف','اسم العميل','التليفون','الفرع','نوع السيارة','الموديل','رقم اللوحة','الشاسيه','الماتور','اللون','تاريخ التسليم','تاريخ البيع'];
+  T.push({name:'إقرارات الاستلام',widths:[10,26,14,14,20,22,16,20,18,12,14,14],
+    rows:[h6.map(xlH)].concat(A.map(function(x){const c=x.c;return [xlNT(c.fileNo),xlT(cnameOf(c)),phoneOf(c),xlT(c.branch),xlT(c.carKindText||(c.vehicle&&c.vehicle.kind)),xlT(c.vehicle&&c.vehicle.model),xlT(c.plate),xlT(c.vin),xlT(c.engine),xlT(c.color),xlD(c.deliveryDate),xlD(c.saleDate)]}))});
+  /* ---------- صور الإيصالات ---------- */
+  const h6b=['رقم الملف','اسم العميل','التليفون','وصف الصورة','اسم الملف/المرجع','نوع الملف','الحجم (كيلو بايت)','التاريخ'];
+  const custOf=function(id){const c=S.customers.find(function(z){return z.id===id});return c||null};
+  T.push({name:'صور الإيصالات',widths:[10,26,14,30,34,14,16,14],
+    rows:[h6b.map(xlH)].concat((RECEIPTS||[]).map(function(r){const c=custOf(r.customer_id);
+      return [xlNT(c&&c.fileNo),xlT(c?cnameOf(c):''),xlT(c&&c.phone),xlT(r.label||''),xlT(r.path||r.id),xlT(String(r.mime||'').replace('image/','')),xlI(Math.round((Number(r.size_bytes)||0)/1024)),xlD(String(r.created_at||'').slice(0,10))]}))});
+  /* ---------- الشيكات ---------- */
+  const h7=['اسم العميل','التليفون','رقم الملف','رقم الشيك','البنك','المبلغ','التاريخ','الحالة'];
+  T.push({name:'الشيكات',widths:[26,14,10,16,24,14,14,14],
+    rows:[h7.map(xlH)].concat((S.cheques||[]).map(function(q){const c=custOf(q.customer);return [xlT(c?cnameOf(c):''),xlT(c&&c.phone),xlNT(c&&c.fileNo),xlT(q.number),xlT(q.bank),xlN(q.amount),xlD(q.date),xlT(q.status==='paid'?'اتحصّل':(q.status==='late'?'متأخر':'لسه'))]}))});
+  /* ---------- المصروفات ---------- */
   const h8=['التاريخ','النوع','البيان','المبلغ'];
   T.push({name:'المصروفات',widths:[14,18,40,14],
     rows:[h8.map(xlH)].concat((S.expenses||[]).map(function(e){return [xlD(e.date),xlT(e.cat),xlT(e.desc),xlN(e.amount)]}))});
-  /* المستخدمين */
+  /* ---------- المستخدمين ---------- */
   const h9=['الاسم','التليفون','الإيميل','الفرع','الدور','الحالة','آخر دخول'];
   T.push({name:'المستخدمين',widths:[26,16,28,16,12,12,14],
     rows:[h9.map(xlH)].concat((USERS||[]).map(function(u){return [xlT(u.name),xlT(u.phone),xlT(u.email),xlT(u.branch),xlT(u.role==='admin'?'مالك':'مندوب'),xlT(u.active?'شغال':'موقوف'),xlD(String(u.last_login||'').slice(0,10))]}))});
-  /* المخزون */
+  /* ---------- المخزون ---------- */
   const cars=await xlKz('car');
   const h10=['الموديل','السنة','النوع','اللون','الشاسيه','الماتور','المورد','التكلفة','سعر البيع','الحالة','الفرع','تاريخ الإضافة','ملاحظات'];
   T.push({name:'المخزون',widths:[24,8,16,12,20,18,20,14,14,14,14,14,26],
     rows:[h10.map(xlH)].concat(cars.map(function(x){const d=x.doc||{};return [xlT(d.model),xlNT(d.year),xlT(d.kind),xlT(d.color),xlT(d.vin),xlT(d.engine),xlT(d.supplier),xlN(d.cost),xlN(d.price),xlT(d.status),xlT(d.branch||x.branch),xlD(d.added),xlT(d.notes)]}))});
-  /* المشتريات */
+  /* ---------- المشتريات ---------- */
   const pur=await xlKz('purchase');
   const h11=['التاريخ','المورد','رقم الفاتورة','الأصناف','الإجمالي','المدفوع','المتبقي','الفرع'];
   T.push({name:'المشتريات',widths:[14,24,16,40,14,14,14,14],
     rows:[h11.map(xlH)].concat(pur.map(function(x){const d=x.doc||{},pays=d.pays||[],paid=pays.reduce(function(s,p){return s+(Number(p.amount)||0)},0),tot=Number(d.total)||0;
       return [xlD(d.date),xlT(d.supplier),xlT(d.invoiceNo),xlT(d.items),xlN(tot),xlN(paid),xlN(tot-paid),xlT(d.branch||x.branch)]}))});
-  /* العملاء المحتملون */
+  /* ---------- العملاء المحتملون ---------- */
   const leads=await xlKz('lead');
   const h12=['الاسم','التليفون','السيارة المطلوبة','الميزانية','الحالة','تاريخ المتابعة','الفرع','ملاحظات','تاريخ التسجيل'];
   T.push({name:'العملاء المحتملون',widths:[26,16,24,14,14,14,14,30,14],
     rows:[h12.map(xlH)].concat(leads.map(function(x){const d=x.doc||{};return [xlT(d.name),xlT(d.phone),xlT(d.car),xlN(d.budget),xlT(d.status),xlD(d.follow),xlT(d.branch||x.branch),xlT(d.notes),xlD(d.created)]}))});
-  /* الموظفين */
+  /* ---------- الموظفين ---------- */
   const emps=await xlKz('emp');
   const h13=['الاسم','الوظيفة','التليفون','المرتب الأساسي','تاريخ التعيين','الفرع','شغال','ملاحظات'];
   T.push({name:'الموظفين',widths:[26,20,16,14,14,14,10,26],
     rows:[h13.map(xlH)].concat(emps.map(function(x){const d=x.doc||{};return [xlT(d.name),xlT(d.job),xlT(d.phone),xlN(d.base),xlD(d.hire),xlT(d.branch||x.branch),xlT(d.active?'أيوه':'لأ'),xlT(d.notes)]}))});
-  /* المرتبات */
+  /* ---------- المرتبات ---------- */
   const pays=await xlKz('pay');
   const empName={};(emps||[]).forEach(function(x){empName[x.id]=(x.doc||{}).name||''});
   const h14=['الشهر','الموظف','الأساسي','حافز','خصم','سلفة','الصافي','تاريخ الصرف','ملاحظة','الفرع'];
