@@ -1737,7 +1737,7 @@ function inqWhen(v){
 const INQ_BUDGETS=['أقل من 300 ألف','300 - 500 ألف','500 - 750 ألف','أكتر من 750 ألف'];
 let INQ={budget:'',pay:''};
 function showInqForm(){
-  if(TOKEN)doLogout('');
+  if(TOKEN){try{rpc('inst_logout',{p_token:TOKEN})}catch(e){}TOKEN=null;ME=null;try{localStorage.removeItem(TOK_KEY)}catch(e){}clearInterval(pollTimer);const ob=document.getElementById('offbar');if(ob)ob.remove()}
   document.body.classList.remove('auth');
   const el=document.getElementById('app');
   const nb=document.getElementById('backBtn');if(nb)nb.style.display='none';
