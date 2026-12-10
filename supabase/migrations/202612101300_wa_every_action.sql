@@ -199,7 +199,6 @@ declare
   v_digest   jsonb;
   v_recip    jsonb;
 begin
-  -- أي دفعة علّقت أكتر من 10 دقايق ترجع للطابور
   update public.inst_wa_outbox set status = 'pending', batch_id = null
    where status = 'batched' and created_at < now() - interval '10 minutes';
 
@@ -234,7 +233,7 @@ begin
   select coalesce(jsonb_agg(to_jsonb(x) order by x.id), '[]'::jsonb) into v_digest
     from public.inst_wa_outbox x where x.batch_id = v_batch and x.priority = 'digest';
   select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'name', r.name, 'phone', r.phone,
-            'branch', r.branch, 'mode', r.mode, 'provider', r.provider, 'has_key', r.apikey is not null)), '[]'::jsonb)
+            'apikey', r.apikey, 'branch', r.branch, 'mode', r.mode, 'provider', r.provider)), '[]'::jsonb)
     into v_recip from public.inst_wa_recipients r where r.active;
 
   if jsonb_array_length(v_instant) = 0 and jsonb_array_length(v_digest) = 0 then
@@ -251,6 +250,10 @@ begin
   return jsonb_build_object('batch_id', v_batch, 'instant', v_instant, 'digest', v_digest,
                             'recipients', v_recip, 'digest_min', v_interval);
 end $f$;
+
+-- دوال الطابور مقفولة على service_role بس (فيها مفاتيح المستلمين)
+revoke all on function public.inst_wa_claim(integer) from public, anon, authenticated;
+grant execute on function public.inst_wa_claim(integer) to service_role;
 
 -- 9) خلاص الإرسال: اللوج + حالة كل حركة
 create or replace function public.inst_wa_done(p_batch_id text, p_results jsonb, p_log jsonb default null)
@@ -300,6 +303,9 @@ begin
   return jsonb_build_object('sent', v_sent, 'failed', v_failed);
 end $f$;
 
+revoke all on function public.inst_wa_done(text, jsonb, jsonb) from public, anon, authenticated;
+grant execute on function public.inst_wa_done(text, jsonb, jsonb) to service_role;
+
 -- 10) المنبّه الدقيقة: بينادي الـEdge Function
 create or replace function public.inst_wa_tick()
 returns bigint language plpgsql security definer set search_path to 'public', 'net', 'extensions' as $f$
@@ -324,6 +330,9 @@ begin
     perform cron.schedule('inst-wa-flush', '* * * * *', 'select public.inst_wa_tick()');
   end if;
 end $do$;
+
+revoke all on function public.inst_wa_tick() from public, anon, authenticated;
+grant execute on function public.inst_wa_tick() to service_role;
 
 -- 11) واجهة التطبيق: قراءة/تغيير الإعداد + آخر المحاولات
 create or replace function public.inst_wa_cfg_get(p_token text)
