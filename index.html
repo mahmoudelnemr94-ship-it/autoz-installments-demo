@@ -102,6 +102,21 @@ nav a[data-k="kz"]{font-size:11px;line-height:1.2;padding-inline:2px}
 .rthumb .del{position:absolute;top:3px;inset-inline-end:3px;background:#000b;color:#fff;border:0;border-radius:8px;font-size:14px;padding:2px 7px;cursor:pointer}
 .up{display:block;width:100%;border:1.5px dashed var(--line);border-radius:14px;padding:14px;text-align:center;color:var(--mut);font-weight:700;margin-top:10px;cursor:pointer;background:none}
 .authbox{max-width:420px;margin:0 auto;padding:14px 2px}
+.inq{max-width:560px;margin:0 auto;padding:16px 12px 40px}
+.inq .top{text-align:center;margin-bottom:14px}
+.inq .top .b{font-size:22px;font-weight:800;letter-spacing:.3px}
+.inq .top .s{color:var(--mut);font-size:14px;margin-top:4px;line-height:1.7}
+.inq label.f{margin-top:12px}
+.inq .opts{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.inq .opt{flex:1 1 45%;border:1px solid var(--line);border-radius:14px;padding:12px 10px;text-align:center;font-weight:700;font-size:15px;background:var(--card2);cursor:pointer;color:inherit}
+.inq .opt.on{border-color:#4f8cff;background:rgba(79,140,255,.14);color:#cfe0ff}
+.inq .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.inq .send{width:100%;margin-top:16px;padding:16px;font-size:18px}
+.inq .foot{text-align:center;color:var(--mut);font-size:12.5px;margin-top:14px;line-height:1.8}
+.inq .done{text-align:center;padding:26px 10px}
+.inq .done .ic{font-size:54px;line-height:1}
+.inq .done .h{font-size:22px;font-weight:800;margin-top:10px}
+.inq .done .p{color:var(--mut);font-size:15px;margin-top:10px;line-height:1.9}
 .chk{display:flex;align-items:center;gap:10px;font-weight:700;margin:10px 0;cursor:pointer}.chk input{width:20px;height:20px;margin:0}
 .prog{height:6px;background:#0a0f19;border-radius:6px;overflow:hidden;margin-top:8px}.prog>i{display:block;height:100%;background:linear-gradient(90deg,#9aa7bd,#e6ebf2);width:0}
 </style>
@@ -1705,7 +1720,76 @@ async function showAuth(msg){
   document.getElementById('lGo').onclick=go;
   document.getElementById('lPass').onkeydown=e=>{if(e.key==='Enter')go()};
 }
+
+/* ==================== فورم الاستفسارات العام (#/inq) ==================== */
+function inqRoute(){
+  const h=location.hash||'';
+  return h==='#/inq'||h==='#/inq/'||h.startsWith('#/inq?')||h==='#/inquiry'||h==='#/form';
+}
+function inqLink(){return location.origin+location.pathname+'#/inq'}
+function inqWhen(v){
+  const s=String(v||'');const d=s.slice(0,10),tm=s.slice(11,16);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(d))return s;
+  const p=d.split('-');
+  return p[2]+'/'+p[1]+'/'+p[0]+(tm?' · '+tm:'');
+}
+
+const INQ_BUDGETS=['أقل من 300 ألف','300 - 500 ألف','500 - 750 ألف','أكتر من 750 ألف'];
+let INQ={budget:'',pay:''};
+function showInqForm(){
+  if(TOKEN)doLogout('');
+  document.body.classList.remove('auth');
+  const el=document.getElementById('app');
+  const nb=document.getElementById('backBtn');if(nb)nb.style.display='none';
+  document.querySelectorAll('nav a').forEach(a=>a.classList.remove('on'));
+  INQ={budget:'',pay:''};
+  el.innerHTML='<div class="inq">'+
+    '<div class="top"><div class="b">أوتو زد لتجارة السيارات</div>'+
+    '<div class="s">اكتب بياناتك واللي بتدور عليه، وهنكلمك في أقرب وقت.</div></div>'+
+    '<div class="card">'+
+    '<label class="f">الاسم</label><input class="in sm" id="iqName" autocomplete="name" placeholder="اسمك">'+
+    '<label class="f">رقم الموبايل</label><input class="in sm" id="iqPhone" type="tel" inputmode="tel" dir="ltr" autocomplete="tel" placeholder="01xxxxxxxxx">'+
+    '<label class="f">بتدور على عربية إيه؟</label><input class="in sm" id="iqCar" placeholder="مثال: تويوتا كورولا 2020 أو أي حاجة تناسبك">'+
+    '<label class="f">الميزانية</label><div class="opts" id="iqBud">'+INQ_BUDGETS.map(b=>'<div class="opt" data-bud="'+esc(b)+'">'+esc(b)+'</div>').join('')+'</div>'+
+    '<label class="f">طريقة الدفع</label><div class="opts"><div class="opt" data-pay="كاش">كاش</div><div class="opt" data-pay="تقسيط">تقسيط</div></div>'+
+    '<label class="f">المقدم اللي تقدر عليه (اختياري)</label><input class="in sm" id="iqDown" inputmode="numeric" dir="ltr" placeholder="مثال: 100000">'+
+    '<label class="f">ملاحظات (اختياري)</label><input class="in sm" id="iqNote" placeholder="أي تفاصيل تحب تقولها">'+
+    '<div class="hp"><label>Website</label><input id="iqHp" name="website" tabindex="-1" autocomplete="off"></div>'+
+    '<div class="err" id="iqErr"></div>'+
+    '<button class="btn send" id="iqGo">إرسال الاستفسار</button>'+
+    '</div>'+
+    '<div class="foot">بياناتك بتوصل للمعرض بس، ومش بتتشارك مع حد تاني.</div>'+
+    '</div>';
+  const $=id=>document.getElementById(id);
+  el.querySelectorAll('[data-bud]').forEach(function(b){b.onclick=function(){INQ.budget=b.dataset.bud;el.querySelectorAll('[data-bud]').forEach(x=>x.classList.toggle('on',x===b))}});
+  el.querySelectorAll('[data-pay]').forEach(function(b){b.onclick=function(){INQ.pay=b.dataset.pay;el.querySelectorAll('[data-pay]').forEach(x=>x.classList.toggle('on',x===b))}});
+  $('iqGo').onclick=inqSend;
+  window.scrollTo(0,0);
+}
+async function inqSend(){
+  const $=id=>document.getElementById(id),E=$('iqErr'),B=$('iqGo');
+  const name=($('iqName').value||'').trim(),phone=($('iqPhone').value||'').trim(),car=($('iqCar').value||'').trim();
+  const down=($('iqDown').value||'').trim(),note=($('iqNote').value||'').trim(),hp=($('iqHp').value||'').trim();
+  E.textContent='';
+  if(name.length<2){E.textContent='اكتب اسمك';return}
+  if(phone.replace(/\D/g,'').length<9){E.textContent='راجع رقم الموبايل';return}
+  B.disabled=true;B.textContent='بيبعت…';
+  try{
+    await rpc('inst_inq_submit',{p:{name:name,phone:phone,car:car,budget:INQ.budget,pay:INQ.pay,down:down,note:note,hp:hp}});
+    document.getElementById('app').innerHTML='<div class="inq"><div class="card"><div class="done">'+
+      '<div class="ic">✅</div><div class="h">وصلنا استفسارك</div>'+
+      '<div class="p">شكراً يا '+esc(name)+'، هنكلمك على '+esc(phone)+' في أقرب وقت.</div>'+
+      '<div class="p">لو حابب تستعجل، كلمنا على نفس الرقم اللي هيتصل بيك منه.</div>'+
+      '</div></div></div>';
+    window.scrollTo(0,0);
+  }catch(e){
+    E.textContent=e&&e.message?e.message:'ماحصلش الإرسال، جرّب تاني';
+    B.disabled=false;B.textContent='إرسال الاستفسار';
+  }
+}
+
 async function boot(){
+  if(inqRoute()){showInqForm();return}
   document.body.classList.add('auth');
   TOKEN=localStorage.getItem(TOK_KEY);
   if(TOKEN){
@@ -2181,6 +2265,7 @@ function vKzCrm(){
   if(!KZ.data.lead&&!KZ.loading.lead&&!KZ.err.lead)kzLoad('lead');
   if(!KZ.ym)KZ.ym=todayISO().slice(0,7);
   const L=(KZ.data.lead||[]).map(x=>Object.assign({id:x.id,branch:x.branch},x.doc)),t=todayISO();
+  const newN=L.filter(l=>l.status==='جديد').length,inqN=L.filter(l=>l.source==='فورم').length;
   const sales=kzSales(KZ.ym,'all'),tot=sales.reduce((a,c)=>a+(Number(c.price)||0),0),dn=sales.reduce((a,c)=>a+(Number(c.down)||0),0);
   const cnt={};KZ_ST.forEach(s=>cnt[s]=0);L.forEach(l=>{if(cnt[l.status]!=null)cnt[l.status]++});
   const open=L.filter(l=>l.status!=='اتباع'&&l.status!=='ضاع'),due=open.filter(l=>l.follow&&l.follow<=t).length;
@@ -2193,7 +2278,8 @@ function vKzCrm(){
   '<div class="card"><div class="row" style="gap:8px;align-items:center"><div class="lbl" style="flex:1">مبيعات الشهر</div><select class="in sm" id="kzM" style="flex:1;font-size:16px">'+ms.map(m=>'<option value="'+m[0]+'"'+(m[0]===KZ.ym?' selected':'')+'>'+m[1]+'</option>').join('')+'</select></div>'+
   '<div class="kv" style="margin-top:8px"><div><span>عدد العربيات</span><b>'+sales.length+'</b></div><div><span>إجمالي البيع</span><b>'+fmt(tot)+'</b></div><div><span>مقدمات</span><b>'+fmt(dn)+'</b></div></div>'+
   (sorted.length?'<div style="margin-top:8px">'+sorted.map(c=>'<div class="m" style="display:flex;justify-content:space-between;gap:8px;font-size:14px;padding:3px 0;border-top:1px solid var(--line)"><span>'+fmtDS(c.saleDate)+' · '+esc(c.name||'')+(c.vehicle&&c.vehicle.model?' · '+esc(c.vehicle.model):'')+'</span><b>'+fmt(Number(c.price)||0)+'</b></div>').join('')+'</div>':'<div class="sub" style="margin-top:6px">مفيش مبيعات مسجلة الشهر ده.</div>')+'</div>'+
-  '<div class="card"><div class="row" style="gap:8px;align-items:center"><div class="lbl" style="flex:1">العملاء المحتملين</div><button class="btn" id="kzNew" style="padding:9px 16px;font-size:16px">+ جديد</button></div>'+
+  '<div class="card"><div class="row" style="gap:8px;align-items:center"><div class="lbl" style="flex:1">العملاء المحتملين</div><button class="btn2" id="kzInqLink" style="padding:9px 12px;font-size:14px">لينك الفورم</button><button class="btn" id="kzNew" style="padding:9px 16px;font-size:16px">+ جديد</button></div>'+
+  (newN?'<div class="row" style="margin-top:8px;gap:8px;align-items:center"><span class="kzst s1" style="font-size:14px">'+newN+' استفسار جديد</span><span class="sub" style="margin:0">منهم '+inqN+' من الفورم</span></div>':'')+
   (due?'<div class="kzlate" style="margin-top:6px">'+due+' متابعة ميعادها جه أو فات</div>':'')+
   '<div class="chips" style="margin-top:10px"><div class="chip'+(KZ.st==='all'?' on':'')+'" data-kzf="all">الكل '+L.length+'</div>'+KZ_ST.map(s=>'<div class="chip'+(KZ.st===s?' on':'')+'" data-kzf="'+s+'">'+s+' '+cnt[s]+'</div>').join('')+'</div>'+
   '<input class="in sm" id="kzQ" placeholder="دوّر بالاسم أو الموبايل أو العربية" value="'+esc(KZ.q)+'" style="font-size:16px;margin-bottom:10px">'+
@@ -2201,7 +2287,9 @@ function vKzCrm(){
   (KZ.loading.lead&&!KZ.data.lead?'<div class="empty">بيحمّل…</div>':(shown.length?shown.map(function(l){
     const si=KZ_ST.indexOf(l.status)+1,late=l.follow&&l.follow<=t&&l.status!=='اتباع'&&l.status!=='ضاع',ph=String(l.phone||'').replace(/\D/g,'');
     return '<div class="kzlead"><div class="t"><span>'+esc(l.name||'')+'</span><span class="kzst s'+si+'">'+esc(l.status||'')+'</span></div>'+
-    '<div class="m">'+(l.car?'عايز: '+esc(l.car)+(l.budget?' · ميزانية '+fmt(Number(l.budget)):'')+'<br>':'')+[l.phone?'<span dir="ltr">'+esc(l.phone)+'</span>':'',l.branch?esc(l.branch):''].filter(Boolean).join(' · ')+(l.follow?'<br><span class="'+(late?'kzlate':'')+'">متابعة: '+fmtSlash(l.follow)+'</span>':'')+(l.notes?'<br>'+esc(l.notes):'')+'</div>'+
+    '<div class="m">'+(l.car?'عايز: '+esc(l.car)+(l.budget?' · ميزانية '+fmt(Number(l.budget)):(l.budgetTxt?' · ميزانية '+esc(l.budgetTxt):''))+'<br>':'')+[l.phone?'<span dir="ltr">'+esc(l.phone)+'</span>':'',l.branch?esc(l.branch):''].filter(Boolean).join(' · ')+
+    (l.source?'<br>المصدر: '+esc(l.source)+(l.at?' · '+esc(inqWhen(l.at)):'')+(l.pay?' · '+esc(l.pay):'')+(l.down?' · مقدم '+fmt(Number(l.down)):'')+'':(l.pay?'<br>'+esc(l.pay)+(l.down?' · مقدم '+fmt(Number(l.down)):''):''))+
+    (l.follow?'<br><span class="'+(late?'kzlate':'')+'">متابعة: '+fmtSlash(l.follow)+'</span>':'')+(l.notes?'<br>'+esc(l.notes):'')+'</div>'+
     '<div class="a">'+(ph?'<a href="tel:'+ph+'">اتصال</a><a href="https://wa.me/'+(ph.length===11&&ph[0]==='0'?'2'+ph:ph)+'" target="_blank" rel="noopener">واتساب</a>':'')+(can('customers','edit')?'<button data-kze="'+esc(l.id)+'">تعديل</button>':'')+'</div></div>'}).join(''):'<div class="empty">'+(L.length?'مفيش نتايج.':'لسه مفيش عملاء محتملين. دوس «+ جديد».')+'</div>'))+'</div>';
 }
 function kzLeadModal(id){
@@ -2241,6 +2329,11 @@ function kzBind(){
   if(kzSub()==='live'){kzBindLive();return}
   const $=s=>app.querySelector(s),$$=s=>app.querySelectorAll(s);
   $$('[data-kz]').forEach(b=>b.onclick=()=>{location.hash='#/khaled/'+b.dataset.kz});
+  const il=$('#kzInqLink');
+  if(il)il.onclick=async function(){
+    const u=inqLink();
+    try{await navigator.clipboard.writeText(u);toast('اتنسخ لينك الفورم')}catch(e){prompt('لينك الفورم:',u)}
+  };
   const m=$('#kzM');if(m)m.onchange=()=>{KZ.ym=m.value;render()};
   $$('[data-kzf]').forEach(c=>c.onclick=()=>{KZ.st=c.dataset.kzf;render()});
   const n=$('#kzNew');if(n)n.onclick=()=>kzLeadModal(null);
@@ -2878,7 +2971,7 @@ function bind(h){
 document.getElementById('backBtn').onclick=()=>{location.hash=location.hash.startsWith('#/report')?'#/':(location.hash.startsWith('#/khaled')?'#/khaled':'#/customers')};
 document.getElementById('meBtn').onclick=meMenu;
 window.addEventListener('online',()=>{if(TOKEN){NODATA=false;enterApp()}});
-window.addEventListener('hashchange',()=>{if(!TOKEN)return;render();window.scrollTo(0,0)});
+window.addEventListener('hashchange',()=>{if(!TOKEN){if(inqRoute())showInqForm();return}render();window.scrollTo(0,0)});
 /* ===== خانات التاريخ: يوم / شهر / سنة دايماً، مش متأثرة بلغة المتصفح ===== */
 (function(){
   const st=document.createElement('style');
