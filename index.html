@@ -2142,10 +2142,10 @@ function vAdmin(){
   const ownerCard=owner?('<div class="card silver"><b>'+esc(owner.name)+'</b> <span class="st ok">مالك</span>'+
     '<div class="sub">'+esc(owner.phone||owner.email||'')+'</div>'+
     '<div class="sub">صلاحية كاملة على كل حاجة · حساب محمي: مفيش حد يقدر يعدّله ولا يشيله</div></div>'):'';
-  const rows=staff.map(function(u){return '<div class="pv"><div class="row"><div><b>'+esc(u.name)+'</b>'+(u.active?'':' <span class="st bad">موقوف</span>')+
+  const rows=staff.map(function(u){return '<div class="pv"><div class="row" style="flex-direction:column;align-items:stretch;gap:6px"><div style="min-width:0"><b>'+esc(u.name)+'</b>'+(u.active?'':' <span class="st bad">موقوف</span>')+
     '<div class="sub">'+esc(u.phone||'')+((u.phone&&u.email)?' · ':'')+esc(u.email||'')+(u.branch?' · '+esc(u.branch):'')+'</div>'+
     '<div class="sub"><span class="jobtag '+(u.job||'staff')+'">'+esc(JOB_LABEL[u.job||'staff']||'مندوب')+'</span> · '+cnt(u)+' صلاحية'+(u.last_login?' · آخر دخول '+fmtD(String(u.last_login).slice(0,10)):'')+'</div></div>'+
-    '<div class="row" style="gap:6px;flex-wrap:wrap;flex:1 0 100%;margin-top:8px"><button class="btn2" data-ur="'+u.id+'">الدور</button><button class="btn2" data-urp="'+u.id+'">باسورد مؤقت</button><button class="btn2" data-eu="'+u.id+'">تعديل</button><button class="btn2" data-du="'+u.id+'" style="color:var(--bad);border-color:var(--bad)">حذف</button></div></div></div>'}).join('')||'<div class="empty">لسه مفيش مندوبين</div>';
+    '<div class="row" style="gap:6px;flex-wrap:nowrap;margin:0"><button class="btn2" style="flex:1;padding:8px 4px" data-ur="'+u.id+'">الدور</button><button class="btn2" style="flex:1.4;padding:8px 4px;white-space:nowrap" data-urp="'+u.id+'">باسورد مؤقت</button><button class="btn2" style="flex:1;padding:8px 4px" data-eu="'+u.id+'">تعديل</button><button class="btn2" style="flex:1;padding:8px 4px;color:var(--bad);border-color:var(--bad)" data-du="'+u.id+'">حذف</button></div></div></div>'}).join('')||'<div class="empty">لسه مفيش مندوبين</div>';
   let oldN=0;try{const o=JSON.parse(localStorage.getItem(KEY));if(o&&o.customers)oldN=o.customers.length}catch(e){}
   return '<h2>المستخدمين</h2>'+
   '<div class="sub">انت المالك: بتضيف المندوبين وتحدد صلاحياتهم وتوقفهم أو تشيلهم في أي وقت. السيرفر نفسه بيرفض أي حركة مش مسموحة، مش الشاشة بس.</div>'+
