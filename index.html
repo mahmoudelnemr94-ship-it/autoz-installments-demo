@@ -3101,39 +3101,52 @@ window.addEventListener('hashchange',()=>{if(inqRoute()){showInqForm();return}if
 /* ==================== مركز الرقابة: سجل تعديلات + خزنة + إشعارات ==================== */
 const JOB_LABEL={owner:'مالك',sales:'موظف بيع',collector:'محصل',staff:'مندوب'};
 const ACT_LABEL={add:'بيعة',payment:'تحصيل',receipt:'إيصال نقدية',discount:'خصم',cancel:'إلغاء',void:'إلغاء إيصال',edit:'تعديل',shift_open:'فتح خزنة',shift_close:'تقفيل خزنة',role:'صلاحية',pass:'كلمة سر'};
-const CTRL={audit:null,receipts:null,cash:null,notifs:null,min:null,err:null,act:'all',unread:0};
+const CTRL={audit:null,receipts:null,cash:null,notifs:null,min:null,errors:{},loading:{},act:'all',unread:0};
+function ctrlErrorText(e){
+  const m=String(e&&e.message||'');
+  if(e&&(/الجلسة انتهت|auth|JWT|token/i.test(m)))return 'الجلسة انتهت. سجّل الدخول مرة تانية.';
+  if(/الإعداد ده مش موجود|setting.*not found/i.test(m))return 'في إعداد ناقص للنظام. استخدمنا القيمة الافتراضية، وباقي البيانات متاحة.';
+  if(e&&e.status>=500)return 'الخادم مش قادر يحمل البيانات دلوقتي. جرّب تاني بعد شوية.';
+  if(e&&e.status)return 'تعذر تحميل البيانات. راجع الاتصال أو الصلاحية وحاول تاني.';
+  return 'تعذر تحميل البيانات بسبب مشكلة اتصال. حاول تاني.';
+}
 function tsShort(ts){try{const d=new Date(ts);return pad(d.getDate())+'/'+pad(d.getMonth()+1)+' · '+pad(d.getHours())+':'+pad(d.getMinutes())}catch(e){return String(ts||'')}}
 function ctrlTab(){const m=(location.hash||'').match(/^#\/ctrl\/(\w+)/);return m?m[1]:'audit'}
 function ctrlChip(k,label){return '<a class="chip'+(ctrlTab()===k?' on':'')+'" href="#/ctrl/'+k+'">'+label+'</a>'}
 function ctrlLoad(){
   if(!TOKEN)return;
-  CTRL.err=null;
+  const tab=ctrlTab();
+  if(CTRL.loading[tab])return;
+  CTRL.errors[tab]=null;CTRL.loading[tab]=true;
   const onCtrl=function(){(location.hash||'').indexOf('#/ctrl')===0&&!document.querySelector('.modal')&&render()};
-  if(ctrlTab()==='cash'){
-    Promise.all([rpc('inst_shift_state',{p_token:TOKEN}),rpc('inst_cash_list',{p_token:TOKEN})])
-      .then(function(r){CTRL.cash=r[0];CTRL.receipts=r[1]||[];onCtrl()})
-      .catch(function(e){CTRL.err=e.message||'مشكلة في التحميل';onCtrl()});
+  const done=function(){CTRL.loading[tab]=false;onCtrl()};
+  const fail=function(e){CTRL.errors[tab]=ctrlErrorText(e);done()};
+  if(tab==='cash'){
+    Promise.all([
+      rpc('inst_shift_state',{p_token:TOKEN}).then(function(v){CTRL.cash=v;return null},function(e){return {part:'cash',text:ctrlErrorText(e)}}),
+      rpc('inst_cash_list',{p_token:TOKEN}).then(function(v){CTRL.receipts=v||[];return null},function(e){return {part:'receipts',text:ctrlErrorText(e)}})
+    ]).then(function(errs){
+      const es=errs.filter(Boolean);CTRL.errors.cash=es.length?es.map(function(e){return (e.part==='cash'?'حالة الخزنة: ':'الإيصالات: ')+e.text}).join(' '):null;
+      done();
+    }).catch(fail);
     return;
   }
-  if(ctrlTab()==='notif'){
+  if(tab==='notif'){
     Promise.all([
-      rpc('inst_notif_list',{p_token:TOKEN,p_limit:120}),
-      rpc('inst_setting_get',{p_token:TOKEN,p_key:'notif_min'}).catch(function(e){
-        if(/الإعداد ده مش موجود|setting.*not found/i.test(String(e&&e.message||'')))return null;
-        throw e;
+      rpc('inst_notif_list',{p_token:TOKEN,p_limit:120}).then(function(v){CTRL.notifs=v||[];return null},function(e){return {part:'notifs',text:ctrlErrorText(e)}}),
+      rpc('inst_setting_get',{p_token:TOKEN,p_key:'notif_min'}).then(function(v){CTRL.min=(v==null||v==='')?5000:Number(typeof v==='object'?(v.v||5000):v);return null},function(e){
+        if(/الإعداد ده مش موجود|setting.*not found/i.test(String(e&&e.message||''))){CTRL.min=5000;return null}
+        CTRL.min=5000;return {part:'setting',text:'تعذر تحميل إعداد الحد، استخدمنا 5000 ج.م افتراضيًا.'};
       })
-    ])
-      .then(function(r){
-        CTRL.notifs=r[0]||[];const v=r[1];
-        CTRL.min=(v==null||v==='')?5000:Number(typeof v==='object'?(v.v||5000):v);
-        onCtrl();
-      })
-      .catch(function(e){CTRL.err=e.message||'مشكلة في التحميل';onCtrl()});
+    ]).then(function(errs){
+      const es=errs.filter(Boolean);CTRL.errors.notif=es.map(function(e){return e.text}).join(' ')||null;
+      done();
+    }).catch(fail);
     return;
   }
   rpc('inst_audit_list',{p_token:TOKEN,p_limit:200})
-    .then(function(r){CTRL.audit=r||[];onCtrl()})
-    .catch(function(e){CTRL.err=e.message||'مشكلة في التحميل';onCtrl()});
+    .then(function(v){CTRL.audit=v||[];CTRL.errors.audit=null;done()})
+    .catch(fail);
 }
 function vCtrl(){
   const t=ctrlTab();
@@ -3141,9 +3154,10 @@ function vCtrl(){
   if(t==='cash')body=vCtrlCash();
   else if(t==='notif')body=vCtrlNotifs();
   else body=vCtrlAudit();
+  const err=CTRL.errors[t];
   return '<h2>الرقابة</h2><div class="sub" style="margin:-6px 2px 10px">كل حركة على النظام مسجلة: مين عملها، امتى، والقيمة قبل وبعد.</div>'+
     '<div class="ctrlchips">'+ctrlChip('audit','سجل التعديلات')+ctrlChip('cash','الخزنة اليومية')+ctrlChip('notif','الإشعارات')+'</div>'+
-    (CTRL.err?'<div class="err">'+esc(CTRL.err)+'</div>':'')+body;
+    (err?'<div class="err" role="status">'+esc(err)+' <button class="btn2" id="ctrlRetry" style="margin-inline-start:8px">إعادة المحاولة</button></div>':'')+body;
 }
 function auditDiff(x){
   if(!x.before||!x.after)return '';
@@ -3160,7 +3174,7 @@ function auditDiff(x){
   return out;
 }
 function vCtrlAudit(){
-  if(!CTRL.audit&&!CTRL.err)ctrlLoad();
+  if(!CTRL.audit&&!CTRL.errors.audit&&!CTRL.loading.audit)ctrlLoad();
   const A=CTRL.audit||[],t=todayISO(),f=CTRL.act||'all';
   const today=A.filter(function(x){return String(x.ts).slice(0,10)===t});
   const sum=function(a){return a.reduce(function(s,x){return s+(Number(x.amount)||0)},0)};
@@ -3183,11 +3197,11 @@ function vCtrlAudit(){
     '<div><span>خصومات</span><b style="color:'+(disc?'var(--bad)':'inherit')+'">'+fmt(disc)+'</b></div>'+
     '<div><span>إلغاءات</span><b style="color:'+(canc?'var(--bad)':'inherit')+'">'+canc+'</b></div></div></div>'+
     '<div class="ctrlchips">'+FILTS.map(function(x){return '<div class="chip'+(f===x[0]?' on':'')+'" data-aua="'+x[0]+'">'+x[1]+'</div>'}).join('')+'</div>'+
-    (!CTRL.audit&&!CTRL.err?'<div class="empty">بيحمّل…</div>':(rows?'<div class="aul">'+rows+'</div>':'<div class="empty">مفيش حركات في الفلتر ده.</div>'));
+    (!CTRL.audit&&!CTRL.errors.audit?'<div class="empty">بيحمّل…</div>':(rows?'<div class="aul">'+rows+'</div>':'<div class="empty">مفيش حركات في الفلتر ده.</div>'));
 }
 function vCtrlCash(){
-  if(!CTRL.cash&&!CTRL.err)ctrlLoad();
-  if(!CTRL.cash)return '<div class="empty">بيحمّل…</div>';
+  if(!CTRL.cash&&!CTRL.errors.cash&&!CTRL.loading.cash)ctrlLoad();
+  if(!CTRL.cash)return CTRL.errors.cash?'<div class="empty">تعذر عرض بيانات الخزنة. راجع سبب المشكلة بالأعلى.</div>':'<div class="empty">بيحمّل…</div>';
   const s=CTRL.cash,open=s.open,recs=CTRL.receipts||[];
   let head='';
   if(!open){
@@ -3222,7 +3236,7 @@ function vCtrlCash(){
   return head+last+'<h2>إيصالات النهاردة ('+recs.length+')</h2><div class="aul">'+list+'</div>';
 }
 function vCtrlNotifs(){
-  if(!CTRL.notifs&&!CTRL.err)ctrlLoad();
+  if(!CTRL.notifs&&!CTRL.errors.notif&&!CTRL.loading.notif)ctrlLoad();
   const N=CTRL.notifs||[],un=N.filter(function(x){return !x.read}).length;
   const ICON={sale:'🚗',discount:'✂️',cancel:'⛔',void:'🧾',shift:'💰'};
   if(!WA.loaded)waLoadLog();
@@ -3237,10 +3251,11 @@ function vCtrlNotifs(){
     '<div class="card"><div class="lbl">حد التنبيه</div><div class="sub" style="margin-top:4px">لو الخصم أو الإلغاء أكتر من الرقم ده، يوصلك إشعار.</div>'+
     '<div class="row" style="gap:8px;align-items:flex-end;margin-top:10px"><label class="f" style="flex:1">الحد (ج.م)<input class="in sm" id="nfMin" inputmode="decimal" value="'+(CTRL.min==null?'5000':CTRL.min)+'"></label>'+
     '<button class="btn2" id="nfMinSave" style="min-width:86px;padding:10px">حفظ</button></div></div>'+
-    (!CTRL.notifs&&!CTRL.err?'<div class="empty">بيحمّل…</div>':(rows?'<div class="aul">'+rows+'</div>':'<div class="empty">مفيش إشعارات لسه.</div>'));
+    (!CTRL.notifs&&!CTRL.errors.notif?'<div class="empty">بيحمّل…</div>':(rows?'<div class="aul">'+rows+'</div>':'<div class="empty">مفيش إشعارات لسه.</div>'));
 }
 function ctrlBind(){
   const $=s=>app.querySelector(s),$$=s=>app.querySelectorAll(s);
+  const retry=$('#ctrlRetry');if(retry)retry.onclick=function(){const t=ctrlTab();CTRL.errors[t]=null;if(t==='cash'){CTRL.cash=null;CTRL.receipts=null}else if(t==='notif')CTRL.notifs=null;else CTRL.audit=null;ctrlLoad()};
   if(ctrlTab()==='audit'){
     $$('[data-aua]').forEach(function(c){c.onclick=function(){CTRL.act=c.dataset.aua;render()}});
     $$('[data-au]').forEach(function(b){b.onclick=function(){b.classList.toggle('open')}});
@@ -3252,7 +3267,7 @@ function ctrlBind(){
       if(!(v>=0)){toast('اكتب رقم بداية صحيح');return}
       this.disabled=true;
       try{await rpc('inst_shift_open',{p_token:TOKEN,p_opening:v});CTRL.cash=null;ctrlLoad();render();toast('اتفتحت الخزنة ✔')}
-      catch(e){this.disabled=false;toast(e.message||'مافتحتش')}
+      catch(e){this.disabled=false;toast(ctrlErrorText(e))}
     };
     const cb=$('#shCloseBtn');
     if(cb)cb.onclick=async function(){
@@ -3267,31 +3282,31 @@ function ctrlBind(){
         const df=Number(r.diff)||0;
         const m=modal('<h3>الخزنة اتقفلت</h3><div class="card silver" style="margin-top:10px"><div class="kv"><div><span>المتوقع</span><b>'+fmt(r.expected)+'</b></div><div><span>المقبوض</span><b>'+fmt(r.counted)+'</b></div><div><span>الفرق</span><b style="color:'+(df<0?'var(--bad)':(df>0?'var(--warn)':'var(--ok)'))+'">'+(df===0?'مطابق':(df<0?'عجز ':'زيادة ')+fmt(Math.abs(df)))+'</b></div></div></div><button class="btn2" id="scOk" style="width:100%;margin-top:12px">تمام</button>');
         m.querySelector('#scOk').onclick=function(){m.remove()};
-      }catch(e){this.disabled=false;toast(e.message||'مقفلتش')}
+      }catch(e){this.disabled=false;toast(ctrlErrorText(e))}
     };
     $$('[data-rp]').forEach(function(b){b.onclick=function(){const r=(CTRL.receipts||[]).find(function(x){return x.id===b.dataset.rp});if(r)cashReceiptModal(r)}});
     $$('[data-rv]').forEach(function(b){b.onclick=async function(){
       const why=prompt('سبب إلغاء الإيصال؟');if(why===null)return;
-      try{await rpc('inst_cash_void',{p_token:TOKEN,p_id:b.dataset.rv,p_reason:why});CTRL.cash=null;ctrlLoad();render();toast('اتلغى الإيصال')}catch(e){toast(e.message||'مااتلغاش')}
+      try{await rpc('inst_cash_void',{p_token:TOKEN,p_id:b.dataset.rv,p_reason:why});CTRL.cash=null;ctrlLoad();render();toast('اتلغى الإيصال')}catch(e){toast(ctrlErrorText(e))}
     }});
   }
   if(ctrlTab()==='notif'){
     const ra=$('#nfReadAll');
-    if(ra)ra.onclick=async function(){try{await rpc('inst_notif_read_all',{p_token:TOKEN});CTRL.notifs=null;ctrlLoad();render();pollNotifs()}catch(e){toast(e.message||'')}};
+    if(ra)ra.onclick=async function(){try{await rpc('inst_notif_read_all',{p_token:TOKEN});CTRL.notifs=null;ctrlLoad();render();pollNotifs()}catch(e){toast(ctrlErrorText(e))}};
     const sm=$('#nfMinSave');
     if(sm)sm.onclick=async function(){
       const el=$('#nfMin');const v=toNum(el?el.value:'0');
       if(!(v>=0)){toast('اكتب رقم صحيح');return}
       this.disabled=true;
       try{await rpc('inst_setting_set',{p_token:TOKEN,p_key:'notif_min',p_value:v});CTRL.min=v;toast('اتحفظ الحد ✔');this.disabled=false}
-      catch(e){this.disabled=false;toast(e.message||'ماحفظش')}
+      catch(e){this.disabled=false;toast(ctrlErrorText(e))}
     };
     const wt=$('#nfWaTest');
     if(wt)wt.onclick=async function(){
       this.disabled=true;
       try{const j=await waCall({test:true,token:TOKEN});
-        if(j&&j.ok){toast('وصلت الرسالة على واتساب ✔')}else{toast((j&&j.error)||'الرسالة مابعتتش')}
-      }catch(e){toast(e.message||'الرسالة مابعتتش')}
+        if(j&&j.ok){toast('وصلت الرسالة على واتساب ✔')}else{toast((j&&j.error)?'الرسالة مابعتتش. راجع إعدادات واتساب.':'الرسالة مابعتتش')}
+      }catch(e){toast(ctrlErrorText(e))}
       this.disabled=false;
     };
   }
