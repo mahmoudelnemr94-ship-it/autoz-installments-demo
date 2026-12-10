@@ -3240,6 +3240,7 @@ function vCtrlNotifs(){
   const N=CTRL.notifs||[],un=N.filter(function(x){return !x.read}).length;
   const ICON={sale:'🚗',discount:'✂️',cancel:'⛔',void:'🧾',shift:'💰'};
   if(!WA.loaded)waLoadLog();
+  if(!WA.cfg)waLoadCfg();
   const rows=N.map(function(x){
     return '<div class="aui"><div class="h"><span>'+(ICON[x.kind]||'🔔')+' '+esc(x.title)+(x.read?'':' <span style="color:var(--warn)">•</span>')+'</span>'+
       (Number(x.amount)?'<span class="am">'+fmt(x.amount)+'</span>':'')+'</div>'+
@@ -3247,7 +3248,7 @@ function vCtrlNotifs(){
   }).join('');
   return '<div class="card"><div class="row" style="align-items:center"><div class="lbl" style="flex:1">مركز الإشعارات</div>'+
     (un?'<button class="btn2" id="nfReadAll" style="padding:8px 12px;font-size:14px">علّم الكل مقروء ('+un+')</button>':'')+'</div>'+
-    '<div class="sub" style="margin-top:6px">بيوصلك إشعار على كل بيعة، وكل خصم أو إلغاء فوق الحد اللي تحدده.</div></div>'+waCard()+
+    '<div class="sub" style="margin-top:6px">بيوصلك إشعار على كل بيعة، وكل خصم أو إلغاء فوق الحد اللي تحدده.</div></div>'+waCard()+waCfgCard()+
     '<div class="card"><div class="lbl">حد التنبيه</div><div class="sub" style="margin-top:4px">لو الخصم أو الإلغاء أكتر من الرقم ده، يوصلك إشعار.</div>'+
     '<div class="row" style="gap:8px;align-items:flex-end;margin-top:10px"><label class="f" style="flex:1">الحد (ج.م)<input class="in sm" id="nfMin" inputmode="decimal" value="'+(CTRL.min==null?'5000':CTRL.min)+'"></label>'+
     '<button class="btn2" id="nfMinSave" style="min-width:86px;padding:10px">حفظ</button></div></div>'+
@@ -3306,6 +3307,20 @@ function ctrlBind(){
       this.disabled=true;
       try{const j=await waCall({test:true,token:TOKEN});
         if(j&&j.ok){toast('وصلت الرسالة على واتساب ✔')}else{toast((j&&j.error)?'الرسالة مابعتتش. راجع إعدادات واتساب.':'الرسالة مابعتتش')}
+      }catch(e){toast(ctrlErrorText(e))}
+      this.disabled=false;
+    };
+    const ws=$('#waSave');
+    if(ws)ws.onclick=async function(){
+      const mEl=$('#waMin'),bEl=$('#waBig');
+      const m=toNum(mEl?mEl.value:'0'),b=toNum(bEl?bEl.value:'0');
+      if(!(m>=1)){toast('المدة لازم دقيقة على الأقل');return}
+      if(!(b>=0)){toast('اكتب حد صحيح');return}
+      this.disabled=true;
+      try{
+        await rpc('inst_wa_cfg_set',{p_token:TOKEN,p_key:'wa_digest_min',p_value:m});
+        WA.cfg=await rpc('inst_wa_cfg_set',{p_token:TOKEN,p_key:'wa_big_amount',p_value:b});
+        render();toast('اتحفظت إعدادات الواتساب ✔');
       }catch(e){toast(ctrlErrorText(e))}
       this.disabled=false;
     };
@@ -3423,7 +3438,7 @@ async function pollNotifs(){
 }
 
 /* ==================== واتساب: إشعارات المالك على تليفونه ==================== */
-const WA={on:null,log:{},loaded:false,busy:false,to:null,from:null};
+const WA={on:null,log:{},loaded:false,busy:false,to:null,from:null,cfg:null,log2:[]};
 function waUrl(){return SUPA.url+'/functions/v1/whatsapp-notify'}
 async function waCall(body){
   const r=await fetch(waUrl(),{method:'POST',headers:{'Content-Type':'application/json','apikey':SUPA.key,'Authorization':'Bearer '+SUPA.key},body:JSON.stringify(body||{})});
@@ -3472,6 +3487,37 @@ function waCard(){
       ?'بيبعتلك على واتساب '+esc(WA.to||'')+' كل بيعة، وكل خصم أو إلغاء فوق الحد، وفرق الخزنة. الإشعار بيفضل هنا كمان.'
       :'لسه محتاج مفتاح CallMeBot (CALLMEBOT_APIKEY) يتظبط على السيرفر. لحد ما يتظبط، الإشعارات هنا بس.')+'</div>'+
     (st?'<button class="btn2" id="nfWaTest" style="width:100%;margin-top:10px">ابعت رسالة تجريبية</button>':'')+
+    '</div>';
+}
+
+async function waLoadCfg(){
+  if(!TOKEN||!ME||ME.role!=='admin')return;
+  try{
+    const r=await Promise.all([rpc('inst_wa_cfg_get',{p_token:TOKEN}),rpc('inst_wa_log_recent',{p_token:TOKEN,p_limit:20})]);
+    WA.cfg=r[0]||null;WA.log2=Array.isArray(r[1])?r[1]:[];
+    if((location.hash||'').indexOf('#/ctrl/notif')===0&&!document.querySelector('.modal'))render();
+  }catch(e){WA.cfg=null;WA.log2=[]}
+}
+function waCfgCard(){
+  const c=WA.cfg;if(!c)return '';
+  const rec=(c.recipients||[]).map(function(r){
+    return esc(r.name||'')+' · '+esc(String(r.phone||''))+(r.branch?' · '+esc(r.branch):' · كل الفروع')+(r.active===false?' (موقوف)':'')
+  }).join('<br>');
+  const lg=(WA.log2||[]).slice(0,8).map(function(x){
+    const ok=x.status==='sent';
+    const nm=ACT_LABEL[x.action]||x.kind||x.action||'';
+    return '<div class="m" style="display:flex;gap:6px;align-items:center"><span style="color:'+(ok?'#34d399':'var(--bad)')+'">'+(ok?'✓':'✗')+'</span>'+
+      '<span style="flex:1">'+esc(nm)+(x.branch?' · '+esc(x.branch):'')+(x.actor?' · '+esc(x.actor):'')+'</span><span>'+tsShort(x.ts)+'</span></div>';
+  }).join('');
+  return '<div class="card"><div class="lbl">تنظيم رسايل الواتساب</div>'+
+    '<div class="sub" style="margin-top:4px">كل حركة بتوصلك باسم الفرع والموظف. الحركات العادية بتتجمع في رسالة واحدة كل المدة اللي تحت، وأي خصم أو إلغاء فوق الحد أو فرق خزنة بيوصلك لحظيًا.</div>'+
+    '<div class="row" style="gap:8px;align-items:flex-end;margin-top:10px">'+
+    '<label class="f" style="flex:1">كل كام دقيقة<input class="in sm" id="waMin" inputmode="numeric" value="'+esc(String(c.digest_min==null?15:c.digest_min))+'"></label>'+
+    '<label class="f" style="flex:1">حد الحركة الكبيرة (ج.م)<input class="in sm" id="waBig" inputmode="decimal" value="'+esc(String(c.big_amount==null?5000:c.big_amount))+'"></label></div>'+
+    '<button class="btn2" id="waSave" style="width:100%;margin-top:10px">حفظ إعدادات الواتساب</button>'+
+    (Number(c.pending)?'<div class="sub" style="margin-top:8px">في '+esc(String(c.pending))+' حركة مستنية رسالة الملخص.</div>':'')+
+    (rec?'<div class="sub" style="margin-top:10px">بيوصل على:<br>'+rec+'</div>':'')+
+    (lg?'<div class="lbl" style="margin-top:12px">آخر الرسايل</div><div style="margin-top:6px">'+lg+'</div>':'')+
     '</div>';
 }
 
