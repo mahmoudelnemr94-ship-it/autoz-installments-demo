@@ -333,7 +333,7 @@ async function flush(){
     if(isAuthErr(e)){doLogout('الجلسة انتهت، سجّل الدخول تاني');return}
     setNet(false);
     clearTimeout(retryTimer);retryTimer=setTimeout(flush,8000);
-  }finally{flushing=false;if(needFlush){needFlush=false;flush()}}
+  }finally{flushing=false;if(needFlush){needFlush=false;flush()}else{try{waFlush()}catch(e){}}}
 }
 function applyLoad(d,full){
   ME=d.user||ME;USERS=d.users||[];BRANCHES=d.branches||[];
@@ -3219,14 +3219,15 @@ function vCtrlNotifs(){
   if(!CTRL.notifs&&!CTRL.err)ctrlLoad();
   const N=CTRL.notifs||[],un=N.filter(function(x){return !x.read}).length;
   const ICON={sale:'🚗',discount:'✂️',cancel:'⛔',void:'🧾',shift:'💰'};
+  if(!WA.loaded)waLoadLog();
   const rows=N.map(function(x){
     return '<div class="aui"><div class="h"><span>'+(ICON[x.kind]||'🔔')+' '+esc(x.title)+(x.read?'':' <span style="color:var(--warn)">•</span>')+'</span>'+
       (Number(x.amount)?'<span class="am">'+fmt(x.amount)+'</span>':'')+'</div>'+
-      '<div class="m">'+esc(x.body||'')+'</div><div class="m">'+esc(x.actor||'')+' · '+tsShort(x.ts)+'</div></div>';
+      '<div class="m">'+esc(x.body||'')+'</div><div class="m">'+esc(x.actor||'')+' · '+tsShort(x.ts)+waBadge(x.id)+'</div></div>';
   }).join('');
   return '<div class="card"><div class="row" style="align-items:center"><div class="lbl" style="flex:1">مركز الإشعارات</div>'+
     (un?'<button class="btn2" id="nfReadAll" style="padding:8px 12px;font-size:14px">علّم الكل مقروء ('+un+')</button>':'')+'</div>'+
-    '<div class="sub" style="margin-top:6px">بيوصلك إشعار على كل بيعة، وكل خصم أو إلغاء فوق الحد اللي تحدده.</div></div>'+
+    '<div class="sub" style="margin-top:6px">بيوصلك إشعار على كل بيعة، وكل خصم أو إلغاء فوق الحد اللي تحدده.</div></div>'+waCard()+
     '<div class="card"><div class="lbl">حد التنبيه</div><div class="sub" style="margin-top:4px">لو الخصم أو الإلغاء أكتر من الرقم ده، يوصلك إشعار.</div>'+
     '<div class="row" style="gap:8px;align-items:flex-end;margin-top:10px"><label class="f" style="flex:1">الحد (ج.م)<input class="in sm" id="nfMin" inputmode="decimal" value="'+(CTRL.min==null?'5000':CTRL.min)+'"></label>'+
     '<button class="btn2" id="nfMinSave" style="min-width:86px;padding:10px">حفظ</button></div></div>'+
@@ -3278,6 +3279,14 @@ function ctrlBind(){
       this.disabled=true;
       try{await rpc('inst_setting_set',{p_token:TOKEN,p_key:'notif_min',p_value:v});CTRL.min=v;toast('اتحفظ الحد ✔');this.disabled=false}
       catch(e){this.disabled=false;toast(e.message||'ماحفظش')}
+    };
+    const wt=$('#nfWaTest');
+    if(wt)wt.onclick=async function(){
+      this.disabled=true;
+      try{const j=await waCall({test:true,token:TOKEN});
+        if(j&&j.ok){toast('وصلت الرسالة على واتساب ✔')}else{toast((j&&j.error)||'الرسالة مابعتتش')}
+      }catch(e){toast(e.message||'الرسالة مابعتتش')}
+      this.disabled=false;
     };
   }
 }
@@ -3390,6 +3399,59 @@ async function pollNotifs(){
   try{const r=await rpc('inst_notif_unread',{p_token:TOKEN});CTRL.unread=Number(r&&r.n)||0}catch(e){return}
   const b=document.getElementById('nBadge');
   if(b){b.textContent=CTRL.unread?String(CTRL.unread):'';b.style.display=CTRL.unread?'block':'none'}
+}
+
+/* ==================== واتساب: إشعارات المالك على تليفونه ==================== */
+const WA={on:null,log:{},loaded:false,busy:false,to:null,from:null};
+function waUrl(){return SUPA.url+'/functions/v1/whatsapp-notify'}
+async function waCall(body){
+  const r=await fetch(waUrl(),{method:'POST',headers:{'Content-Type':'application/json','apikey':SUPA.key,'Authorization':'Bearer '+SUPA.key},body:JSON.stringify(body||{})});
+  const t=await r.text();let j=null;try{j=t?JSON.parse(t):null}catch(e){}
+  if(!r.ok){const e=new Error((j&&(j.error||j.message))||('فشل الاتصال ('+r.status+')'));e.status=r.status;e.body=j;throw e}
+  return j;
+}
+async function waPing(){
+  if(!TOKEN)return;
+  try{const j=await waCall({ping:true,token:TOKEN});WA.on=!!(j&&j.configured);WA.to=(j&&j.to)||null;WA.from=(j&&j.from)||null}
+  catch(e){WA.on=false}
+}
+async function waLoadLog(){
+  if(!TOKEN||!ME||ME.role!=='admin')return;
+  try{
+    const r=await rpc('inst_wa_log_list',{p_token:TOKEN,p_limit:300});
+    const m={};(Array.isArray(r)?r:[]).forEach(function(x){if(x&&x.notif_id&&!m[x.notif_id])m[x.notif_id]=x});
+    WA.log=m;WA.loaded=true;
+    if((location.hash||'').indexOf('#/ctrl/notif')===0&&!document.querySelector('.modal'))render();
+  }catch(e){WA.loaded=true}
+}
+async function waFlush(){
+  if(!TOKEN||WA.busy||WA.on!==true)return;
+  WA.busy=true;
+  try{
+    const list=await rpc('inst_wa_pending',{p_token:TOKEN,p_limit:10});
+    if(Array.isArray(list)&&list.length){
+      await waCall({token:TOKEN,items:list});
+      WA.loaded=false;
+      if((location.hash||'').indexOf('#/ctrl/notif')===0)waLoadLog();
+    }
+  }catch(e){}
+  WA.busy=false;
+}
+function waBadge(id){
+  const l=WA.log[id];if(!l)return '';
+  return l.status==='sent'
+    ?' · <span style="color:#34d399">✓ واتساب</span>'
+    :' · <span style="color:var(--warn)" title="'+esc(l.detail||'')+'">✗ واتساب</span>';
+}
+function waCard(){
+  const st=WA.on===true;
+  return '<div class="card"><div class="row" style="align-items:center"><div class="lbl" style="flex:1">إشعارات واتساب</div>'+
+    '<span class="m" style="color:'+(st?'#34d399':'var(--warn)')+'">'+(st?'متوصل':'مش متظبط')+'</span></div>'+
+    '<div class="sub" style="margin-top:6px">'+(st
+      ?'بيبعتلك على واتساب '+esc(WA.to||'')+' كل بيعة، وكل خصم أو إلغاء فوق الحد، وفرق الخزنة. الإشعار بيفضل هنا كمان.'
+      :'لسه محتاج مفتاح CallMeBot (CALLMEBOT_APIKEY) يتظبط على السيرفر. لحد ما يتظبط، الإشعارات هنا بس.')+'</div>'+
+    (st?'<button class="btn2" id="nfWaTest" style="width:100%;margin-top:10px">ابعت رسالة تجريبية</button>':'')+
+    '</div>';
 }
 
 /* ==================== الأدوار وصلاحيات الدخول ==================== */
@@ -3525,7 +3587,8 @@ enterApp=async function(){
   try{const s=await rpc('inst_need_change',{p_token:TOKEN});if(s){ME=ME||{};ME.job=s.job;ME.__must=!!s.must}}catch(e){}
   if(ME&&ME.__must){showChangePass();return}
   await _enterApp();
-  pollNotifs();clearInterval(NF_T);NF_T=setInterval(pollNotifs,60000);
+  waPing();pollNotifs();waFlush();
+  clearInterval(NF_T);NF_T=setInterval(function(){pollNotifs();waFlush()},60000);
 };
 const _bind=bind;
 bind=function(h){
