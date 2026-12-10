@@ -1742,7 +1742,7 @@ const INQ_BUDGETS=['أقل من 300 ألف','300 - 500 ألف','500 - 750 ألف
 let INQ={budget:'',pay:''};
 function showInqForm(){
   document.body.classList.add('inqmode');
-  if(TOKEN){try{rpc('inst_logout',{p_token:TOKEN})}catch(e){}TOKEN=null;ME=null;try{localStorage.removeItem(TOK_KEY)}catch(e){}clearInterval(pollTimer);const ob=document.getElementById('offbar');if(ob)ob.remove()}
+  const ob=document.getElementById('offbar');if(ob)ob.remove();
   document.body.classList.remove('auth');
   const el=document.getElementById('app');
   const nb=document.getElementById('backBtn');if(nb)nb.style.display='none';
@@ -1763,12 +1763,15 @@ function showInqForm(){
     '<div class="err" id="iqErr"></div>'+
     '<button class="btn send" id="iqGo">إرسال الاستفسار</button>'+
     '</div>'+
-    '<div class="foot">بياناتك بتوصل للمعرض بس، ومش بتتشارك مع حد تاني.</div>'+
+    '<div class="foot">بياناتك بتوصل للمعرض بس، ومش بتتشارك مع حد تاني.'+
+    (TOKEN?'<br><a href="#" id="iqBack" style="color:#8ab4f8;text-decoration:none">رجوع للسيستم</a>':'')+'</div>'+
     '</div>';
   const $=id=>document.getElementById(id);
   el.querySelectorAll('[data-bud]').forEach(function(b){b.onclick=function(){INQ.budget=b.dataset.bud;el.querySelectorAll('[data-bud]').forEach(x=>x.classList.toggle('on',x===b))}});
   el.querySelectorAll('[data-pay]').forEach(function(b){b.onclick=function(){INQ.pay=b.dataset.pay;el.querySelectorAll('[data-pay]').forEach(x=>x.classList.toggle('on',x===b))}});
   $('iqGo').onclick=inqSend;
+  const bk=document.getElementById('iqBack');
+  if(bk)bk.onclick=function(ev){ev.preventDefault();location.hash='#/'};
   window.scrollTo(0,0);
 }
 async function inqSend(){
@@ -1794,7 +1797,17 @@ async function inqSend(){
 }
 
 async function boot(){
-  if(inqRoute()){showInqForm();return}
+  if(inqRoute()){
+    const t=localStorage.getItem(TOK_KEY);
+    if(t){
+      try{
+        const st=await rpc('inst_status');
+        if(st&&st.setup){TOKEN=t;ME=await rpc('inst_me',{p_token:t});updateMeChip()}
+        else{TOKEN=null;localStorage.removeItem(TOK_KEY)}
+      }catch(e){TOKEN=null;ME=null;localStorage.removeItem(TOK_KEY)}
+    }
+    showInqForm();return;
+  }
   document.body.classList.add('auth');
   TOKEN=localStorage.getItem(TOK_KEY);
   if(TOKEN){
@@ -2976,7 +2989,7 @@ function bind(h){
 document.getElementById('backBtn').onclick=()=>{location.hash=location.hash.startsWith('#/report')?'#/':(location.hash.startsWith('#/khaled')?'#/khaled':'#/customers')};
 document.getElementById('meBtn').onclick=meMenu;
 window.addEventListener('online',()=>{if(TOKEN){NODATA=false;enterApp()}});
-window.addEventListener('hashchange',()=>{if(!TOKEN){if(inqRoute())showInqForm();return}render();window.scrollTo(0,0)});
+window.addEventListener('hashchange',()=>{if(inqRoute()){showInqForm();return}if(!TOKEN)return;render();window.scrollTo(0,0)});
 /* ===== خانات التاريخ: يوم / شهر / سنة دايماً، مش متأثرة بلغة المتصفح ===== */
 (function(){
   const st=document.createElement('style');
