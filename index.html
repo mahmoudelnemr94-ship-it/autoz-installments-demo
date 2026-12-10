@@ -187,6 +187,31 @@ const SUPA={url:'https://zkciywrijynuowfwymcn.supabase.co',key:'sb_publishable_u
 const TOK_KEY='zayat_tok_v1', CACHE_KEY='zayat_cache_v2';
 let S={customers:[],cheques:[],expenses:[]};
 let TOKEN=null,ME=null,USERS=[],BRANCHES=[],RECEIPTS=[],LASTSYNC=null,OFFLINE=false;
+/* ---------- نسبة الفايدة السنوية (الحساب الأوتوماتيك) ---------- */
+let ANNUAL_RATE=null;const RATE_DEF=30;
+function annualRate(){const v=Number(ANNUAL_RATE);return (v>0?v:RATE_DEF)}
+function fmtPct(v){const n=Math.round((Number(v)||0)*100)/100;return String(n)}
+function loadAnnualLocal(){try{const v=Number(localStorage.getItem('zayat_annual_rate'));if(v>0)ANNUAL_RATE=v}catch(e){}}
+async function loadAnnualRate(){
+  try{
+    const v=await rpc('inst_setting_get',{p_token:TOKEN,p_key:'annual_rate'});
+    const n=Number(v&&typeof v==='object'&&v.value!=null?v.value:v);
+    if(n>0){ANNUAL_RATE=n;try{localStorage.setItem('zayat_annual_rate',String(n))}catch(e){}}
+  }catch(e){}
+}
+function rateBreakdownHtml(c){
+  const r=rateInfo(c),m=effMonthly(c)||0;
+  const row=function(l,v,cls){return '<div><span>'+l+'</span><b'+(cls?' class="'+cls+'"':'')+'>'+v+'</b></div>'};
+  return '<div class="kv" style="margin:0">'+
+    row('سعر العربية',fmt(r.base)+' ج.م')+
+    row('المقدم',fmt(r.down)+' ج.م')+
+    row('المبلغ الممول',fmt(r.financed)+' ج.م')+
+    row('نسبة الفايدة',r.rate>0?(fmtPct(r.rate)+'%'):'—')+
+    row('مبلغ الفايدة',(r.interest>0?'+':'')+fmt(r.interest)+' ج.م')+
+    row('إجمالي العقد',fmt(r.total)+' ج.م','pos')+
+    row('القسط الشهري',fmt(m)+' ج.م','pos')+
+    '</div>'+(r.rate>0?'<div class="sub" style="margin-top:6px">'+esc(rateTxt(c))+'</div>':'<div class="sub" style="margin-top:6px">مفيش فايدة على العقد ده.</div>');
+}
 const PUSHED={customers:{},cheques:{},expenses:{}};
 const DIRTY=new Set();
 window.addEventListener('beforeunload',function(e){if(DIRTY.size){e.preventDefault();e.returnValue='فيه خانات مش متحفظة';return e.returnValue}});
@@ -821,25 +846,37 @@ function makeNotesModal(c){
 }
 /* ---------- الفايدة ---------- */
 function rateInfo(c){
-  const rate=Number(c.rate||0)||0;
-  const mode=(c.rateMode==='yearly')?'yearly':'once';
   const base=Number(c.price||0)||0;
   const months=Number(c.months||0)||0;
-  const years=months/12;
-  let interest=0;
-  if(rate>0&&base>0)interest=(mode==='yearly')?(base*rate/100*years):(base*rate/100);
-  return {rate:rate,mode:mode,base:base,months:months,years:years,interest:interest,sale:base+interest};
+  const downRaw=Number(c.down||0)||0;
+  const down=(base>0&&downRaw>base)?base:downRaw;
+  const financed=Math.max(0,base-down);
+  const mode=(c.rateMode==='auto')?'auto':((c.rateMode==='yearly')?'yearly':'once');
+  const annual=(mode==='auto')?((c.annual!=null&&String(c.annual).trim()!=='')?(Number(c.annual)||0):annualRate()):0;
+  let rate=0,interest=0;
+  if(mode==='auto'){
+    if(annual>0&&months>0)rate=Math.round(annual*(months/12)*100)/100;
+    if(rate>0&&financed>0)interest=Math.round(financed*rate)/100;
+  }else{
+    rate=Number(c.rate||0)||0;
+    const years=months/12;
+    if(rate>0&&financed>0)interest=Math.round(((mode==='yearly')?(financed*rate/100*years):(financed*rate/100))*100)/100;
+  }
+  const sale=base+interest;
+  const total=Math.max(0,sale-down);
+  return {rate:rate,mode:mode,annual:annual,base:base,down:down,financed:financed,months:months,years:months/12,interest:interest,sale:sale,total:total};
 }
 function saleTotal(c){return rateInfo(c).sale}
 function effMonthly(c){
-  const r=rateInfo(c),down=Number(c.down||0)||0;
-  if(r.rate>0&&r.months>0){const m=Math.round((r.sale-down)/r.months);return m>0?m:0}
+  const r=rateInfo(c);
+  if(r.months>0&&(r.mode==='auto'||r.rate>0)){const m=Math.round((r.sale-r.down)/r.months);return m>0?m:0}
   return Number(c.monthly||0)||0;
 }
 function rateTxt(c){
   const r=rateInfo(c);
   if(!(r.rate>0))return '';
-  return r.mode==='yearly'?(r.rate+'% سنوي × '+(Math.round(r.years*100)/100)+' سنة'):(r.rate+'% مرة واحدة على السعر');
+  if(r.mode==='auto')return fmtPct(r.rate)+'% (سنوي '+fmtPct(r.annual)+'% × '+fmtPct(r.months/12)+' سنة)';
+  return r.mode==='yearly'?(r.rate+'% سنوي × '+(Math.round(r.years*100)/100)+' سنة'):(r.rate+'% مرة واحدة على المبلغ الممول');
 }
 function schedule(c){
   const y=parse(c.firstDue).getFullYear(),m=parse(c.firstDue).getMonth();
@@ -1055,8 +1092,8 @@ async function uploadIdPhotos(c,files,kind){
   toast(r.failed?(r.done+' اترفعوا و'+r.failed+' فشلوا'):('اترفع '+r.done+' صورة'));
 }
 const ED_FIELDS=[
-  {k:'rate',id:'edRate',label:'نسبة الفايدة %',num:1},
-  {k:'rateMode',id:'edRateMode',label:'طريقة الفايدة',sel:[['once','مرة واحدة على السعر'],['yearly','سنوية × عدد السنين']]},
+  {k:'rateMode',id:'edRateMode',label:'طريقة الفايدة',sel:[['auto','أوتوماتيك (سنوي حسب المدة)'],['once','مرة واحدة على المبلغ الممول'],['yearly','سنوية × عدد السنين']]},
+  {k:'rate',id:'edRate',label:'نسبة الفايدة % (لو الحساب يدوي)',num:1},
   {k:'fileNo',id:'edFileNo',label:'رقم الملف'},
   {k:'pageNo',id:'edPageNo',label:'رقم الصفحة'},
   {k:'carKindText',id:'edKindTxt',label:'نوع السيارة (بيتطبع زي ما تكتبه بالظبط)'},
@@ -1120,8 +1157,9 @@ function custEditModal(c){
     if(f.tel&&val&&val.replace(/\D/g,'').length<8){err.textContent='راجع رقم التليفون';err.style.display='block';return}
     if(f.nid&&val&&val.replace(/\D/g,'').length<14){err.textContent='الرقم القومي ١٤ رقم';err.style.display='block';return}
     if(f.num&&val&&!(Number(val)>=0)){err.textContent='اكتب رقم صحيح';err.style.display='block';return}
-    const before=c[f.k];
+    const before=c[f.k],beforeAnnual=c.annual;
     if(val===''){delete c[f.k]}else{c[f.k]=val}
+    if(f.k==='rateMode'){if(val==='auto'){c.annual=String(annualRate());delete c.rate}else{delete c.annual}}
     btn.disabled=true;btn.textContent='بيتحفظ…';err.style.display='none';
     const r=await saveNow(c);
     btn.disabled=false;
@@ -1130,6 +1168,7 @@ function custEditModal(c){
       dot.style.visibility='hidden';DIRTY.delete(f.id);
     }else{
       if(before===undefined)delete c[f.k];else c[f.k]=before;
+      if(f.k==='rateMode'){if(beforeAnnual===undefined)delete c.annual;else c.annual=beforeAnnual}
       btn.dataset.dirty='1';btn.textContent='حفظ';dot.style.visibility='visible';DIRTY.add(f.id);
       err.textContent='ماحفظتش على السيرفر: '+r.err+' — التعديل لسه على الشاشة، دوس «حفظ» تاني';err.style.display='block';
     }
@@ -1232,6 +1271,7 @@ function docVals(c){
     papers:fmtSlash(c.papersDate),note:c.note||'',
     price:fmt(saleTotal(c)),priceWords:tafqeet(saleTotal(c)),branch:c.branch||'',
     basePrice:fmt(rateInfo(c).base),interest:fmt(rateInfo(c).interest),rate:rateTxt(c),
+    financed:fmt(rateInfo(c).financed),total:fmt(rateInfo(c).total),
     fileNo:(c.fileNo==null?'':String(c.fileNo).trim()),pageNo:(c.pageNo==null?'':String(c.pageNo).trim()),
     kindBia:(c.carKindText!=null?String(c.carKindText):((c.vehicle&&c.vehicle.kind)||'')),
     company:DOC_COMPANY,manager:DOC_MANAGER,alt:DOC_ALT
@@ -1276,6 +1316,8 @@ const DOC_BIA='<div class="dtop3"><span>عملية بيع اقساط شهرية<
  '<div class="ln"><b>ملاحظات /</b><span class="fl">{{note}}</span></div>'+
  '<div class="dsec">بيانات خاصة بالبيعة</div>'+
  '<div class="ln"><b>المقدم /</b><span class="fl">{{down}}</span></div>'+
+ '<div class="ln"><b>سعر السيارة /</b><span class="fl">{{basePrice}}</span><b>المبلغ الممول /</b><span class="fl">{{financed}}</span></div>'+
+ '<div class="ln"><b>سعر الفايدة /</b><span class="fl">{{rate}}</span><b>مبلغ الفايدة /</b><span class="fl">{{interest}}</span><b>إجمالي العقد /</b><span class="fl">{{total}}</span></div>'+
  '<div class="ln"><b>المبلغ المدفوع /</b><span class="fl">{{p1}}</span><b>بتاريخ :</b><span class="fl">{{p1d}}</span></div>'+
  '<div class="ln"><b>المبلغ المدفوع /</b><span class="fl">{{p2}}</span><b>بتاريخ :</b><span class="fl">{{p2d}}</span></div>'+
  '<!--P3-->'+
@@ -1432,10 +1474,10 @@ function vCustomer(id){
    <div class="row" style="gap:8px;align-items:flex-end;margin-top:8px"><label class="f" style="flex:1">المبلغ المتبقي (تاني)<input class="in sm" id="sellRem2" inputmode="decimal" value="${sellVal(c.rem2)}" placeholder="—"></label><button class="btn2" data-sell="rem2" style="min-width:76px;padding:10px">حفظ</button></div>
   </div>
   <div class="card"><div class="row"><b>الفايدة</b><span class="sub">${ri.rate>0?esc(rateTxt(c)):'مفيش فايدة'}</span></div>
-   <div class="sub" style="margin-top:6px">اكتب النسبة واختار طريقة الحساب، والتطبيق يحسب سعر البيع والقسط والمتبقي، ويتحدثوا في الأوراق والكمبيالة.</div>
+   <div id="rateCalc" style="margin-top:10px">${rateBreakdownHtml(c)}</div>
    <div class="row" style="gap:8px;align-items:flex-end;margin-top:10px">
-    <label class="f" style="flex:0 0 108px">النسبة %<input class="in sm" id="rateIn" inputmode="decimal" value="${c.rate==null?'':esc(String(c.rate))}" placeholder="0"></label>
-    <label class="f" style="flex:1">طريقة الحساب<select class="in sm" id="rateMode"><option value="once"${ri.mode==='once'?' selected':''}>مرة واحدة على السعر</option><option value="yearly"${ri.mode==='yearly'?' selected':''}>سنوية × عدد السنين</option></select></label>
+    <label class="f" style="flex:1">طريقة الحساب<select class="in sm" id="rateMode"><option value="auto"${ri.mode==='auto'?' selected':''}>أوتوماتيك (سنوي ${fmtPct(annualRate())}%)</option><option value="once"${ri.mode==='once'?' selected':''}>مرة واحدة على المبلغ الممول</option><option value="yearly"${ri.mode==='yearly'?' selected':''}>سنوية × عدد السنين</option></select></label>
+    <label class="f" id="rateBox" style="flex:0 0 108px;display:${ri.mode==='auto'?'none':'block'}">النسبة %<input class="in sm" id="rateIn" inputmode="decimal" value="${c.rate==null?'':esc(String(c.rate))}" placeholder="0"></label>
     <button class="btn2" id="rateSave" style="min-width:86px;padding:10px">حفظ</button>
    </div>
    <div class="sub" id="ratePrev" style="margin-top:8px;color:var(--silver)"></div></div>
@@ -1537,14 +1579,27 @@ function addCustModal(){
   <div class="row" style="gap:8px;align-items:flex-end"><label class="f" style="flex:1">رقم الشاسيه (اختياري)<input class="in sm" id="ncVin" dir="ltr"></label><label class="f" style="flex:1">رقم الماتور (اختياري)<input class="in sm" id="ncEng" dir="ltr"></label></div>
   <div class="row" style="gap:8px;align-items:flex-end"><label class="f" style="flex:1">السعر الكلي<input class="in sm" id="ncPrice" inputmode="decimal"></label><label class="f" style="flex:1">المقدم<input class="in sm" id="ncDown" inputmode="decimal" placeholder="0"></label></div>
   <div class="row" style="gap:8px;align-items:flex-end"><label class="f" style="flex:1">عدد الشهور<input class="in sm" id="ncMonths" inputmode="numeric" placeholder="24"></label><label class="f" style="flex:0 0 110px">يوم القسط<input class="in sm" id="ncDay" inputmode="numeric" placeholder="5"></label></div>
-  <div class="row" style="gap:8px;align-items:flex-end"><label class="f" style="flex:1">نسبة الفايدة % (اختياري)<input class="in sm" id="ncRate" inputmode="decimal" placeholder="0"></label><label class="f" style="flex:1">طريقة الفايدة<select class="in sm" id="ncRateMode"><option value="once">مرة واحدة على السعر</option><option value="yearly">سنوية × عدد السنين</option></select></label></div>
+  <label class="f">حساب الفايدة</label><select class="in sm" id="ncRateMode"><option value="auto">أوتوماتيك — النسبة تزيد مع المدة</option><option value="once">يدوي — نسبة مرة واحدة على المبلغ الممول</option><option value="yearly">يدوي — نسبة سنوية × عدد السنين</option></select>
+  <div id="ncRateBox" style="display:none"><label class="f">نسبة الفايدة % (يدوي)</label><input class="in sm" id="ncRate" inputmode="decimal" placeholder="0"></div>
+  <div class="card silver" id="ncPrev" style="margin-top:10px"></div>
   <label class="f">تاريخ أول قسط</label><input class="in sm" id="ncFirst" type="date" value="${addMonths(now.getFullYear(),now.getMonth(),1,5)}">
   <div class="err" id="ncErr"></div>
   <div class="row" style="margin-top:10px;gap:10px"><button class="btn" id="ncSave" style="flex:2;font-size:20px;padding:16px">حفظ العميل</button><button class="btn2" id="ncCancel" style="flex:1">إلغاء</button></div>`);
   const g=id=>d.querySelector('#'+id).value.trim();
+  const rmSel=d.querySelector('#ncRateMode'),rBox=d.querySelector('#ncRateBox'),rInp=d.querySelector('#ncRate'),prv=d.querySelector('#ncPrev');
+  const livePrev=function(){
+    const mode=rmSel.value;
+    rBox.style.display=(mode==='auto')?'none':'block';
+    const t={price:toNum(d.querySelector('#ncPrice').value),down:toNum(d.querySelector('#ncDown').value),months:toNum(d.querySelector('#ncMonths').value),
+      rate:(mode==='auto'?0:toNum(rInp.value)),rateMode:mode,annual:annualRate()};
+    prv.innerHTML=rateBreakdownHtml(t);
+  };
+  ['#ncPrice','#ncDown','#ncMonths','#ncRate'].forEach(function(sel){const el=d.querySelector(sel);if(el)el.oninput=livePrev});
+  rmSel.onchange=livePrev;livePrev();
   d.querySelector('#ncCancel').onclick=()=>d.remove();
   d.querySelector('#ncSave').onclick=async()=>{
-    const e=d.querySelector('#ncErr'),name=g('ncName'),phone=g('ncPhone'),guar=g('ncGuar'),branch=d.querySelector('#ncBranch').value,kind=d.querySelector('#ncKind').value.trim(),model=g('ncModel'),year=toNum(g('ncYear')),price=toNum(g('ncPrice')),down=toNum(g('ncDown')),months=toNum(g('ncMonths')),day=toNum(g('ncDay')),first=g('ncFirst'),rate=toNum(g('ncRate')),rateMode=d.querySelector('#ncRateMode').value;
+    const e=d.querySelector('#ncErr'),name=g('ncName'),phone=g('ncPhone'),guar=g('ncGuar'),branch=d.querySelector('#ncBranch').value,kind=d.querySelector('#ncKind').value.trim(),model=g('ncModel'),year=toNum(g('ncYear')),price=toNum(g('ncPrice')),down=toNum(g('ncDown')),months=toNum(g('ncMonths')),day=toNum(g('ncDay')),first=g('ncFirst');
+    const rateMode=d.querySelector('#ncRateMode').value,rate=(rateMode==='auto'?0:toNum(g('ncRate')));
     if(name.length<3){e.textContent='اكتب اسم العميل';return}
     if(phone.replace(/\D/g,'').length<8){e.textContent='اكتب رقم موبايل صحيح';return}
     if(!model){e.textContent='اكتب موديل العربية';return}
@@ -1555,10 +1610,11 @@ function addCustModal(){
     if(!(day>=1&&day<=28)){e.textContent='يوم القسط من 1 لـ 28';return}
     if(!first){e.textContent='اختار تاريخ أول قسط';return}
     const maxId=Math.max(0,...S.customers.map(c=>Number(String(c.id).replace(/\D/g,''))||0));
-    if(!(rate>=0&&rate<500)){e.textContent='راجع نسبة الفايدة';return}
-    const tmp={price:price,down:down,months:months,rate:rate,rateMode:rateMode};
-    const monthly=rate>0?Math.max(0,Math.round((saleTotal(tmp)-down)/months)):((price-down)/months);
+    if(rateMode!=='auto'&&!(rate>=0&&rate<500)){e.textContent='راجع نسبة الفايدة';return}
+    const tmp={price:price,down:down,months:months,rate:rate,rateMode:rateMode,annual:annualRate()};
+    const monthly=effMonthly(tmp)||Math.max(0,Math.round((price-down)/months));
     const c={id:'c'+(maxId+1),name,phone,guarantor:guar,branch,vehicle:{kind,model,year,cost:null},carKindText:kind,price,down,months,monthly:monthly,dueDay:day,firstDue:first,downDate:todayISO(),payments:[],blocked:false,note:'',rate:rate>0?String(rate):'',rateMode:rateMode};
+    if(rateMode==='auto')c.annual=String(annualRate());
     const vin=g('ncVin'),eng=g('ncEng');if(vin)c.vin=vin;if(eng)c.engine=eng;
     if(down>0)c.payments.push({id:nid(),amount:down,date:c.downDate,note:'مقدم'});
     S.customers.push(c);
@@ -1572,7 +1628,7 @@ function addCustModal(){
 function updateMeChip(){const b=document.getElementById('meBtn');if(!b)return;if(!ME){b.style.display='none';return}b.style.display='block';b.textContent=isAdmin()?(ME.name||'الإدارة'):(ME.branch||ME.name||'')}
 async function enterApp(){
   document.body.classList.remove('auth');
-  loadCache();updateMeChip();render();startPoll();
+  loadCache();loadAnnualLocal();updateMeChip();render();startPoll();loadAnnualRate();
   try{
     const d=await rpc('inst_load',{p_token:TOKEN});
     applyLoad(d,true);updateMeChip();render();setNet(true);
@@ -1800,19 +1856,19 @@ async function buildExcel(){
   const phoneOf=function(c){return xlT(c.phone)};
   const recOf=function(cid){return (RECEIPTS||[]).filter(function(r){return r.customer_id===cid})};
   /* ---------- ملف كل عميل: صف واحد لكل عميل بكل حاجة ---------- */
-  const KNOWN=['name','phone','nid','branch','idAddress','homeAddress','address','town','guarantor','guarNid','guarPhone','guarAddr','vehicle','color','plate','vin','engine','supplier','cond','saleDate','deliveryDate','papersDate','ownershipKept','carNamedTo','fileNo','pageNo','note','price','down','months','monthly','dueDay','firstDue','downDate','payments','notes','rate','rateMode','blocked','carKindText'];
+  const KNOWN=['name','phone','nid','branch','idAddress','homeAddress','address','town','guarantor','guarNid','guarPhone','guarAddr','vehicle','color','plate','vin','engine','supplier','cond','saleDate','deliveryDate','papersDate','ownershipKept','carNamedTo','fileNo','pageNo','note','price','down','months','monthly','dueDay','firstDue','downDate','payments','notes','rate','rateMode','annual','blocked','carKindText'];
   const extra=[];
   A.forEach(function(x){Object.keys(x.c||{}).forEach(function(k){if(KNOWN.indexOf(k)<0&&extra.indexOf(k)<0)extra.push(k)})});
   const hAll=['كود العميل','رقم الملف','رقم الصفحة','اسم العميل','التليفون','الرقم القومي','الفرع','البلد','عنوان البطاقة','عنوان السكن','محظور؟',
     'اسم الضامن','تليفون الضامن','الرقم القومي للضامن','عنوان الضامن',
     'نوع السيارة','الموديل','السنة','اللون','رقم اللوحة','الشاسيه','الماتور','المورد','زيرو/مستعمل','تكلفة السيارة',
     'تاريخ البيع','تاريخ التسليم','تاريخ تسليم الأوراق','حفظ الملكية','السيارة باسم',
-    'سعر السيارة في العقد','نسبة الفايدة','نوع الفايدة','قيمة الفايدة','سعر البيع بالتقسيط','المقدم','تاريخ المقدم','عدد الأقساط','القسط الشهري','تاريخ أول قسط','يوم التحصيل',
+    'سعر السيارة في العقد','نسبة الفايدة','النسبة السنوية','نوع الفايدة','قيمة الفايدة','سعر البيع بالتقسيط','المقدم','تاريخ المقدم','عدد الأقساط','القسط الشهري','تاريخ أول قسط','يوم التحصيل',
     'إجمالي المدفوع','المتبقي','عدد الأقساط المدفوعة','عدد الأقساط المتبقية','عدد الأقساط المتأخرة','قيمة المتأخرات','حالة الحساب','تاريخ آخر دفعة','عدد الدفعات',
     'عدد الكمبيالات','إجمالي الكمبيالات','عدد الشيكات','ملخص الشيكات',
     'عدد الصور','أسماء ملفات الصور','ملاحظة العميل'];
   extra.forEach(function(k){hAll.push('حقل إضافي: '+k)});
-  const wAll=[14,10,10,26,14,20,14,14,30,28,8,24,16,20,26,20,22,8,12,16,20,18,20,12,14,12,12,12,26,26,14,12,12,14,18,12,12,12,14,14,12,16,14,12,14,14,14,14,12,14,12,14,14,40,10,40,30];
+  const wAll=[14,10,10,26,14,20,14,14,30,28,8,24,16,20,26,20,22,8,12,16,20,18,20,12,14,12,12,12,26,26,14,12,12,12,14,18,12,12,12,14,14,12,16,14,12,14,14,14,14,12,14,12,14,14,40,10,40,30];
   extra.forEach(function(){wAll.push(16)});
   const rowsAll=[hAll.map(xlH)];
   A.forEach(function(x){
@@ -1830,7 +1886,7 @@ async function buildExcel(){
       xlT(c.guarantor),xlT(c.guarPhone),xlT(c.guarNid),xlT(c.guarAddr),
       xlT(c.carKindText||(c.vehicle&&c.vehicle.kind)),xlT(c.vehicle&&c.vehicle.model),xlNT(c.vehicle&&c.vehicle.year),xlT(c.color),xlT(c.plate),xlT(c.vin),xlT(c.engine),xlT(c.supplier),xlT(c.cond==='zero'?'زيرو':(c.cond==='used'?'مستعمل':'')),xlN(c.vehicle&&c.vehicle.cost),
       xlD(c.saleDate),xlD(c.deliveryDate),xlD(c.papersDate),xlT(c.ownershipKept),xlT(c.carNamedTo),
-      xlN(r.base),xlN(r.rate),xlT(r.mode==='yearly'?'سنوي':'مرة واحدة'),xlN(r.interest),xlN(r.sale),xlN(c.down),xlD(c.downDate),xlI(c.months),xlN(effMonthly(c)),xlD(c.firstDue),xlI(c.dueDay),
+      xlN(r.base),xlN(r.rate),xlN(r.mode==='auto'?r.annual:''),xlT(r.mode==='auto'?'أوتوماتيك سنوي':(r.mode==='yearly'?'سنوي':'مرة واحدة')),xlN(r.interest),xlN(r.sale),xlN(c.down),xlD(c.downDate),xlI(c.months),xlN(effMonthly(c)),xlD(c.firstDue),xlI(c.dueDay),
       xlN(i.paid),xlN(i.remaining),xlI(paidItems),xlI(remItems),xlI(i.lateCount),xlN(i.overdue),xlT((stBadge[i.status]||['',''])[0]),xlD(lastPay&&lastPay.date),xlI(pays.length),
       xlI(notes.length),xlN(notes.reduce(function(s,n){return s+(Number(n.amount)||0)},0)),xlI(chqs.length),
       xlT(chqs.map(function(q){return (q.status==='paid'?'اتحصّل':(q.status==='late'?'متأخر':'لسه'))}).join(' · ')),
@@ -1845,9 +1901,9 @@ async function buildExcel(){
   T.push({name:'العملاء',widths:[14,10,26,14,20,14,30,28,14,24,16,20,26,12,12,12,26,26,10,30],
     rows:[h1.map(xlH)].concat(A.map(function(x){const c=x.c;return [xlT(c.id),xlNT(c.fileNo),xlT(cnameOf(c)),phoneOf(c),xlT(c.nid),xlT(c.branch),xlT(c.idAddress||c.address),xlT(c.homeAddress),xlT(c.town),xlT(c.guarantor),xlT(c.guarPhone),xlT(c.guarNid),xlT(c.guarAddr),xlD(c.saleDate),xlD(c.deliveryDate),xlD(c.papersDate),xlT(c.ownershipKept),xlT(c.carNamedTo),xlNT(c.pageNo),xlT(c.note)]}))});
   /* ---------- العقود ---------- */
-  const h2=['رقم الملف','اسم العميل','التليفون','الفرع','نوع السيارة','الموديل','السنة','اللون','رقم اللوحة','الشاسيه','الماتور','المورد','سعر السيارة','نسبة الفايدة','قيمة الفايدة','سعر البيع بالتقسيط','المقدم','عدد الأقساط','القسط الشهري','تاريخ أول قسط','يوم التحصيل','تاريخ البيع'];
-  T.push({name:'العقود',widths:[10,26,14,14,20,22,8,12,16,20,18,20,14,12,14,18,12,12,14,14,12,12],
-    rows:[h2.map(xlH)].concat(A.map(function(x){const c=x.c,r=rateInfo(c);return [xlNT(c.fileNo),xlT(cnameOf(c)),phoneOf(c),xlT(c.branch),xlT(c.carKindText||(c.vehicle&&c.vehicle.kind)),xlT(c.vehicle&&c.vehicle.model),xlNT(c.vehicle&&c.vehicle.year),xlT(c.color),xlT(c.plate),xlT(c.vin),xlT(c.engine),xlT(c.supplier),xlN(r.base),xlN(r.rate),xlN(r.interest),xlN(r.sale),xlN(c.down),xlI(c.months),xlN(effMonthly(c)),xlD(c.firstDue),xlI(c.dueDay),xlD(c.saleDate)]}))});
+  const h2=['رقم الملف','اسم العميل','التليفون','الفرع','نوع السيارة','الموديل','السنة','اللون','رقم اللوحة','الشاسيه','الماتور','المورد','سعر السيارة','نسبة الفايدة','النسبة السنوية','المبلغ الممول','قيمة الفايدة','سعر البيع بالتقسيط','إجمالي العقد','المقدم','عدد الأقساط','القسط الشهري','تاريخ أول قسط','يوم التحصيل','تاريخ البيع'];
+  T.push({name:'العقود',widths:[10,26,14,14,20,22,8,12,16,20,18,20,14,12,12,14,14,18,18,12,12,14,14,12,12],
+    rows:[h2.map(xlH)].concat(A.map(function(x){const c=x.c,r=rateInfo(c);return [xlNT(c.fileNo),xlT(cnameOf(c)),phoneOf(c),xlT(c.branch),xlT(c.carKindText||(c.vehicle&&c.vehicle.kind)),xlT(c.vehicle&&c.vehicle.model),xlNT(c.vehicle&&c.vehicle.year),xlT(c.color),xlT(c.plate),xlT(c.vin),xlT(c.engine),xlT(c.supplier),xlN(r.base),xlN(r.rate),xlN(r.mode==='auto'?r.annual:''),xlN(r.financed),xlN(r.interest),xlN(r.sale),xlN(r.total),xlN(c.down),xlI(c.months),xlN(effMonthly(c)),xlD(c.firstDue),xlI(c.dueDay),xlD(c.saleDate)]}))});
   /* ---------- الأقساط ---------- */
   const h3=['رقم الملف','اسم العميل','التليفون','رقم القسط','تاريخ الاستحقاق','قيمة القسط','المدفوع','المتبقي','الحالة'];
   const r3=[];
@@ -1961,8 +2017,13 @@ function vAdmin(){
   '<div class="card"><b>نسخة احتياطية</b><div class="sub">الملف فيه كل العملاء والشيكات والمصروفات ومعاهم صور الإيصالات نفسها، مش روابط. سيب الملف في مكان آمن.</div>'+
   '<div class="row" style="gap:8px;margin-top:10px"><button class="btn" id="expBtn" style="flex:1">تنزيل نسخة</button><button class="btn2" id="impBtn">استرجاع</button></div>'+
   '<button class="btn" id="xlBtn" style="width:100%;margin-top:8px">تصدير Excel (كل الجداول)</button>'+
-  '<div class="sub" style="margin-top:6px">ملف واحد فيه شيت لكل جدول: العملاء، العقود، الأقساط، الدفعات، الكمبيالات، إقرارات الاستلام، المستخدمين، والمخزون والمشتريات والمرتبات. وبيتنزّل لوحده كل أسبوع أول ما تفتح السيستم.</div>'+
+  '<div class="sub" style="margin-top:6px">ملف واحد: أول شيت «ملف كل عميل» (صف واحد لكل عميل بكل حاجة)، وبعده شيت لكل جدول: العملاء، العقود، الأقساط، الدفعات، الكمبيالات، إقرارات الاستلام، صور الإيصالات، الشيكات، المصروفات، المستخدمين، المخزون، المشتريات، العملاء المحتملون، الموظفين، المرتبات. وبيتنزّل لوحده كل أسبوع أول ما تفتح السيستم.</div>'+
   '<input type="file" id="impFile" accept="application/json" hidden></div>'+
+  '<div class="card"><b>حساب الفايدة الأوتوماتيك</b>'+
+  '<div class="sub">كل ما المدة تزيد النسبة تزيد. النسبة = النسبة السنوية × (المدة ÷ ١٢)، والمبلغ الممول = سعر العربية − المقدم، والفايدة بتتحسب على الممول.</div>'+
+  '<div class="row" style="gap:8px;align-items:flex-end;margin-top:10px"><label class="f" style="flex:1">النسبة السنوية %<input class="in sm" id="annRate" inputmode="decimal" value="'+fmtPct(annualRate())+'"></label><button class="btn2" id="annSave" style="min-width:86px;padding:10px">حفظ</button></div>'+
+  '<div class="sub" id="annPrev" style="margin-top:8px">12 شهر = '+fmtPct(annualRate())+'% · 24 شهر = '+fmtPct(annualRate()*2)+'% · 36 شهر = '+fmtPct(annualRate()*3)+'%</div>'+
+  '<div class="sub" style="margin-top:6px">التغيير بيسري على العملاء الجداد. العقود القديمة محفوظة بنسبتها زي ما اتحفظت.</div></div>'+
   '<div class="card"><b>الفروع</b><div class="sub">'+(BRANCHES.length?BRANCHES.map(esc).join(' · '):'لسه مفيش فروع')+'</div></div>';
 }
 function addUserModal(){
@@ -2694,10 +2755,17 @@ function bind(h){
     const ddb=$('#dueDayBtn');if(ddb)ddb.onclick=()=>dueDayModal(c);
     const ri2=$('#rateIn'),rm2=$('#rateMode'),rp2=$('#ratePrev'),rs2=$('#rateSave');
     if(rp2){
+      const rBox=$('#rateBox'),rCalc=$('#rateCalc');
       const prev=function(){
-        const v=String(ri2.value||'').trim(),mo=rm2.value;
-        const t={price:c.price,down:c.down,months:c.months,rate:v===''?0:v,rateMode:mo};
+        const mo=rm2.value,v=String(ri2.value||'').trim();
+        if(rBox)rBox.style.display=(mo==='auto')?'none':'block';
+        const t={price:c.price,down:c.down,months:c.months,rate:(mo==='auto'?0:v),rateMode:mo,annual:(mo==='auto'?annualRate():undefined)};
         const rr=rateInfo(t);
+        if(rCalc)rCalc.innerHTML=rateBreakdownHtml(t);
+        if(mo==='auto'){
+          rp2.innerHTML='الحساب أوتوماتيك: '+fmtPct(annualRate())+'% سنوي × '+fmtPct((Number(c.months||0)||0)/12)+' سنة = <b>'+fmtPct(rr.rate)+'%</b> — لو المدة اتغيرت النسبة بتتغير معاها.';
+          return;
+        }
         if(!(rr.rate>0)){rp2.textContent='من غير فايدة: سعر البيع '+fmt(rr.base)+' ج.م · القسط '+fmt(Number(c.monthly||0))+' ج.م';return}
         rp2.innerHTML='سعر البيع بالتقسيط <b>'+fmt(rr.sale)+' ج.م</b> (فايدة '+fmt(rr.interest)+') · القسط <b>'+fmt(effMonthly(t))+' ج.م</b> · '+esc(rateTxt(t));
       };
@@ -2706,14 +2774,19 @@ function bind(h){
     if(rs2)rs2.onclick=async function(){
       if(!can('customers','edit'))return deny();
       const v=String(ri2.value||'').trim(),mo=rm2.value;
-      if(v!==''&&!(Number(v)>=0)){toast('اكتب نسبة صحيحة');return}
-      const before={rate:c.rate,rateMode:c.rateMode};
-      if(v===''||Number(v)===0){delete c.rate}else{c.rate=v}
-      c.rateMode=mo;
+      if(mo!=='auto'&&v!==''&&!(Number(v)>=0)){toast('اكتب نسبة صحيحة');return}
+      const before={rate:c.rate,rateMode:c.rateMode,annual:c.annual};
+      if(mo==='auto'){c.rateMode='auto';c.annual=String(annualRate());delete c.rate}
+      else{if(v===''||Number(v)===0){delete c.rate}else{c.rate=v}c.rateMode=mo;delete c.annual}
       rs2.disabled=true;rs2.textContent='بيتحفظ…';
       const r=await saveNow(c);
       rs2.disabled=false;rs2.textContent='حفظ';
-      if(!r.ok){c.rate=before.rate;c.rateMode=before.rateMode;toast('ماحفظتش: '+r.err);return}
+      if(!r.ok){
+        if(before.rate===undefined)delete c.rate;else c.rate=before.rate;
+        c.rateMode=before.rateMode;
+        if(before.annual===undefined)delete c.annual;else c.annual=before.annual;
+        toast('ماحفظتش: '+r.err);return;
+      }
       toast('الفايدة اتحفظت ✔');render();
     };
     $$('[data-sell]').forEach(function(b){b.onclick=async function(){
@@ -2761,6 +2834,18 @@ function bind(h){
     const im=$('#impBtn');if(im)im.onclick=()=>{const f=$('#impFile');if(f)f.click()};
     const fi=$('#impFile');if(fi)fi.onchange=()=>{if(fi.files&&fi.files[0])importBackup(fi.files[0])};
     const mg=$('#migBtn');if(mg)mg.onclick=migrateLocal;
+    const anI=$('#annRate'),anB=$('#annSave'),anP=$('#annPrev');
+    if(anI)anI.oninput=function(){const v=toNum(anI.value);if(anP&&v>0)anP.textContent='12 شهر = '+fmtPct(v)+'% · 24 شهر = '+fmtPct(v*2)+'% · 36 شهر = '+fmtPct(v*3)+'%'};
+    if(anB)anB.onclick=async function(){
+      const v=toNum(anI.value);
+      if(!(v>0&&v<=200)){toast('اكتب نسبة سنوية صح (أكبر من صفر)');return}
+      anB.disabled=true;anB.textContent='بيتحفظ…';
+      try{
+        await rpc('inst_setting_set',{p_token:TOKEN,p_key:'annual_rate',p_value:v});
+        ANNUAL_RATE=v;try{localStorage.setItem('zayat_annual_rate',String(v))}catch(e){}
+        anB.disabled=false;anB.textContent='حفظ';toast('النسبة السنوية بقت '+fmtPct(v)+'% ✔');render();
+      }catch(e){anB.disabled=false;anB.textContent='حفظ';toast('ماحفظتش: '+e.message)}
+    };
   }else if(h.startsWith('#/accounts')){
     $('#pm').onclick=()=>{accM=accM.m==0?{y:accM.y-1,m:11}:{y:accM.y,m:accM.m-1};render()};
     $('#nm').onclick=()=>{accM=accM.m==11?{y:accM.y+1,m:0}:{y:accM.y,m:accM.m+1};render()};
