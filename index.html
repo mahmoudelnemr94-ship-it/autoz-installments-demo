@@ -517,12 +517,13 @@ function applyLoad(d,full){
       if(cur&&PEND[col]&&PEND[col][r.id])continue;       /* تعديل لسه ما اترفعش: المحلي بيكسب */
       if(cur&&PUSHED[col][r.id]!==localJs)continue;      /* local edits win */
       if(!cur&&PUSHED[col][r.id])continue;               /* pending local delete */
+      if(col==='customers'&&CONFLICT[r.id])continue;     /* فيه تعارض مستني المراجعة: مانلمسش نسختنا */
       if(r.deleted){S[col]=(S[col]||[]).filter(x=>x.id!==r.id);delete PUSHED[col][r.id];continue}
       if(cur){const idx=S[col].findIndex(x=>x.id===r.id);S[col][idx]=r.doc}else{(S[col]=S[col]||[]).push(r.doc)}
       PUSHED[col][r.id]=docKey(r.doc);
       if(col==='customers'){
         if(typeof r.rev!=='undefined'&&r.rev!==null)REVS[r.id]=Number(r.rev);
-        if(CONFLICT[r.id]&&Number(CONFLICT[r.id].rev)<=Number(r.rev||0))delete CONFLICT[r.id];
+        if(CONFLICT[r.id]&&Number(r.rev||0)>Number(CONFLICT[r.id].rev))delete CONFLICT[r.id];
       }
     }
   }
