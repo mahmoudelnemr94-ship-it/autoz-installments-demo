@@ -1119,7 +1119,10 @@ function vHome(){
   const late=A.filter(x=>x.i.status==='late').sort((a,b)=>b.i.daysLate-a.i.daysLate);
   const overdue=late.reduce((s,x)=>s+x.i.overdue,0);
   const pct=due?Math.min(100,Math.round((due-dueRem)/due*100)):0;
-  return (isAdmin()?'<button class="btn2" id="xlHomeBtn" style="display:block;width:100%;margin-bottom:10px">تصدير Excel (نسخة كاملة من كل الجداول)</button>':'')+(can('reports','view')?'<a class="btn2" href="#/report" style="display:block;text-align:center;text-decoration:none;margin-bottom:10px">تقرير شهري للطباعة</a>':'')+`<div class="card silver big"><span class="lbl">مستحق الشهر ده (${MONTHS[now.getMonth()]})</span><span class="num">${fmt(due)}<span class="cur">ج.م</span></span>
+  return (isAdmin()?('<div class="card" style="margin-bottom:10px"><div class="lbl">نسخة احتياطية على جهازك</div>'+
+    '<div class="sub" style="margin-top:4px">ملف إكسل واحد فيه كل حاجة: العملاء، العقود، الأقساط، الدفعات، الشيكات، المصروفات، الفوايد، الكمبيالات، الإيصالات، المخزون، المحتملين، الموظفين. بيتنزّل على جهازك ويفضل عندك.</div>'+
+    '<div class="sub" style="margin-top:6px">آخر نسخة: <b>'+(xlLastCopy()||'لسه مفيش')+'</b> · وبيتنزّل لوحده كل ٣ أيام أول ما تفتح.</div>'+
+    '<button class="btn" id="xlHomeBtn" style="display:block;width:100%;margin-top:8px">صدّر نسخة كاملة الآن</button></div>'):'')+(can('reports','view')?'<a class="btn2" href="#/report" style="display:block;text-align:center;text-decoration:none;margin-bottom:10px">تقرير شهري للطباعة</a>':'')+`<div class="card silver big"><span class="lbl">مستحق الشهر ده (${MONTHS[now.getMonth()]})</span><span class="num">${fmt(due)}<span class="cur">ج.م</span></span>
    <div class="bar"><i style="width:${pct}%"></i></div><div class="sub" style="margin-top:6px">اتسدد منه ${pct}% · لسه ${fmt(dueRem)} ج.م</div></div>
   <div class="card ok big"><span class="lbl">اتحصّل الشهر ده</span><span class="num">${fmt(coll)}<span class="cur">ج.م</span></span><span class="sub">كل الدفعات المسجلة بتاريخ الشهر ده</span></div>
   <div class="card bad big"><span class="lbl">إجمالي المتأخر</span><span class="num">${fmt(overdue)}<span class="cur">ج.م</span></span><span class="sub">${late.length} عملاء متأخرين</span></div>
@@ -2251,9 +2254,9 @@ async function buildExcel(){
       return [xlD(d.date),xlT(d.supplier),xlT(d.invoiceNo),xlT(d.items),xlN(tot),xlN(paid),xlN(tot-paid),xlT(d.branch||x.branch)]}))});
   /* ---------- العملاء المحتملون ---------- */
   const leads=await xlKz('lead');
-  const h12=['الاسم','التليفون','السيارة المطلوبة','الميزانية','الحالة','تاريخ المتابعة','الفرع','ملاحظات','تاريخ التسجيل'];
-  T.push({name:'العملاء المحتملون',widths:[26,16,24,14,14,14,14,30,14],
-    rows:[h12.map(xlH)].concat(leads.map(function(x){const d=x.doc||{};return [xlT(d.name),xlT(d.phone),xlT(d.car),xlN(d.budget),xlT(d.status),xlD(d.follow),xlT(d.branch||x.branch),xlT(d.notes),xlD(d.created)]}))});
+  const h12=['الاسم','التليفون','السيارة المطلوبة','الميزانية','الميزانية (اختيار الفورم)','طريقة الدفع','المقدم','المصدر','وقت الإرسال','الحالة','تاريخ المتابعة','الفرع','ملاحظات','تاريخ التسجيل'];
+  T.push({name:'العملاء المحتملون',widths:[26,16,24,14,22,14,14,14,20,14,14,14,30,14],
+    rows:[h12.map(xlH)].concat(leads.map(function(x){const d=x.doc||{};return [xlT(d.name),xlT(d.phone),xlT(d.car),xlN(d.budget),xlT(d.budgetTxt),xlT(d.pay),xlN(d.down),xlT(d.source||'يدوي'),xlT(d.at),xlT(d.status),xlD(d.follow),xlT(d.branch||x.branch),xlT(d.notes),xlD(d.created)]}))});
   /* ---------- الموظفين ---------- */
   const emps=await xlKz('emp');
   const h13=['الاسم','الوظيفة','التليفون','المرتب الأساسي','تاريخ التعيين','الفرع','شغال','ملاحظات'];
@@ -2277,15 +2280,24 @@ async function exportExcel(){
     try{localStorage.setItem('zayat_xl_last',todayISO())}catch(e){}
     const rows=sheets.reduce(function(s,x){return s+Math.max(0,x.rows.length-1)},0);
     toast('اتصدّر: '+sheets.length+' شيت · '+rows+' صف');
+    try{if(!location.hash||location.hash==='#/')render()}catch(e){}
   }catch(e){toast('ماحصلش التصدير: '+(e&&e.message||e))}
+}
+function xlLastCopy(){
+  const last=localStorage.getItem('zayat_xl_last')||'';
+  if(!last)return '';
+  const d=Math.round((parse(todayISO())-parse(last))/864e5);
+  return fmtSlash(last)+(d<=0?' (النهاردة)':(d===1?' (امبارح)':' (من '+d+' يوم)'));
 }
 function xlAutoWeekly(){
   try{
     if(!isAdmin())return;
     const last=localStorage.getItem('zayat_xl_last')||'';
-    if(!last){localStorage.setItem('zayat_xl_last',todayISO());return}
-    const d=Math.round((parse(todayISO())-parse(last))/864e5);
-    if(d>=7)exportExcel();
+    const d=last?Math.round((parse(todayISO())-parse(last))/864e5):999;
+    if(d>=3){
+      toast('بيتحفظ نسخة إكسل كاملة على جهازك…');
+      setTimeout(function(){exportExcel()},1200);
+    }
   }catch(e){}
 }
 
