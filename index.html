@@ -413,6 +413,19 @@ function loadCache(){
   try{const c=JSON.parse(localStorage.getItem(CACHE_KEY));if(c&&c.customers){S={customers:c.customers,cheques:c.cheques||[],expenses:c.expenses||[]}};}catch(e){}
 }
 const SAVE_FN={customers:'inst_save_customer',cheques:'inst_save_cheque',expenses:'inst_save_expense'};
+/* ===== منع التعارض: نسخة كل عميل + تعارضات مستنية المراجعة + دفعات في الطابور ===== */
+const REVS={};            /* id العميل -> رقم النسخة اللي إحنا مبنيين عليها */
+const CONFLICT={};        /* id -> {doc, rev} نسخة السيرفر لما يحصل تعارض */
+const PEND_PAY={};        /* id الدفعة -> الدفعة (بتترفع لوحدها) */
+function docKey(o){
+  if(!o)return null;
+  const cp={};for(const k in o){if(k==='payments')continue;cp[k]=o[k]}
+  return JSON.stringify(cp);
+}
+function uuidv4(){
+  try{if(window.crypto&&crypto.randomUUID)return crypto.randomUUID()}catch(e){}
+  return 'c'+Date.now().toString(36)+Math.random().toString(36).slice(2,10);
+}
 const DEL_FN={customers:'inst_delete_customer',cheques:'inst_delete_cheque',expenses:'inst_delete_expense'};
 async function flush(){
   if(!TOKEN)return;
@@ -432,9 +445,20 @@ async function flush(){
     const q=await idbAll('outbox');
     for(const it of q){
       const e=it.val||{};
+      if(e.pay){ /* دفعة مستنية: بتترفع لوحدها وبتتحفظ بالمعرّف فمفيش تكرار */
+        await rpc('inst_pay_add',{p_token:TOKEN,p_customer:e.customer,p:e.pay});
+        delete PEND_PAY[e.pay.id];
+        await idbDel('outbox',it.key);
+        continue;
+      }
       if(!e.col||!e.id||!SAVE_FN[e.col]){await idbDel('outbox',it.key);continue}
       if(e.del){await rpc(DEL_FN[e.col],{p_token:TOKEN,p_id:e.id});delete PUSHED[e.col][e.id]}
-      else{await rpc(SAVE_FN[e.col],{p_token:TOKEN,p_id:e.id,p_doc:e.doc});PUSHED[e.col][e.id]=JSON.stringify(e.doc)}
+      else if(e.col==='customers'){
+        const r2=await rpc(SAVE_FN[e.col],{p_token:TOKEN,p_id:e.id,p_doc:e.doc,p_base_rev:(e.baseRev==null?null:e.baseRev)});
+        if(r2&&r2.conflict){CONFLICT[e.id]={doc:r2.doc,rev:r2.rev,local:e.doc};PUSHED[e.col][e.id]=docKey(e.doc)}
+        else{PUSHED[e.col][e.id]=docKey(e.doc);if(r2&&r2.rev!=null)REVS[e.id]=Number(r2.rev)}
+      }
+      else{await rpc(SAVE_FN[e.col],{p_token:TOKEN,p_id:e.id,p_doc:e.doc});PUSHED[e.col][e.id]=docKey(e.doc)}
       if(PEND[e.col])delete PEND[e.col][e.id];
       await idbDel('outbox',it.key);
     }
@@ -445,10 +469,22 @@ async function flush(){
         if(PUSHED[col][doc.id]===js)continue;
         PEND[col][doc.id]=true;
         await idbPut('outbox',col+':'+doc.id,{col:col,id:doc.id,doc:doc,ts:Date.now()});
-        await rpc(SAVE_FN[col],{p_token:TOKEN,p_id:doc.id,p_doc:doc});
-        PUSHED[col][doc.id]=js;
+        let res=null;
+        if(col==='customers'){
+          res=await rpc(SAVE_FN[col],{p_token:TOKEN,p_id:doc.id,p_doc:doc,p_base_rev:(REVS[doc.id]==null?null:REVS[doc.id])});
+        }else{
+          res=await rpc(SAVE_FN[col],{p_token:TOKEN,p_id:doc.id,p_doc:doc});
+        }
         delete PEND[col][doc.id];
         await idbDel('outbox',col+':'+doc.id);
+        if(col==='customers'&&res&&res.conflict){
+          /* اتعدل من جهاز تاني: مش بنكتب فوقه، بنسيب نسختنا ونعرض الفرق */
+          CONFLICT[doc.id]={doc:res.doc,rev:res.rev,local:doc};
+          PUSHED[col][doc.id]=docKey(doc);   /* عشان مايعادش الإرسال كل دورة */
+          continue;
+        }
+        PUSHED[col][doc.id]=docKey(doc);
+        if(col==='customers'&&res&&res.rev!=null)REVS[doc.id]=Number(res.rev);
       }
       for(const id of delSnap[col]){
         if((S[col]||[]).some(d=>d.id===id))continue;   /* رجع في النص: منمسحوش */
@@ -477,14 +513,32 @@ function applyLoad(d,full){
   for(const col of ['customers','cheques','expenses']){
     for(const r of (d[col]||[])){
       const cur=(S[col]||[]).find(x=>x.id===r.id);
-      const localJs=cur?JSON.stringify(cur):null;
+      const localJs=cur?docKey(cur):null;
       if(cur&&PEND[col]&&PEND[col][r.id])continue;       /* تعديل لسه ما اترفعش: المحلي بيكسب */
       if(cur&&PUSHED[col][r.id]!==localJs)continue;      /* local edits win */
       if(!cur&&PUSHED[col][r.id])continue;               /* pending local delete */
       if(r.deleted){S[col]=(S[col]||[]).filter(x=>x.id!==r.id);delete PUSHED[col][r.id];continue}
       if(cur){const idx=S[col].findIndex(x=>x.id===r.id);S[col][idx]=r.doc}else{(S[col]=S[col]||[]).push(r.doc)}
-      PUSHED[col][r.id]=JSON.stringify(r.doc);
+      PUSHED[col][r.id]=docKey(r.doc);
+      if(col==='customers'){
+        if(typeof r.rev!=='undefined'&&r.rev!==null)REVS[r.id]=Number(r.rev);
+        if(CONFLICT[r.id]&&Number(CONFLICT[r.id].rev)<=Number(r.rev||0))delete CONFLICT[r.id];
+      }
     }
+  }
+  /* الدفعات بقت سجلات مستقلة: بنلزقها في العميل بتاعها */
+  if(Array.isArray(d.payments)&&d.payments.length){
+    for(const p of d.payments){
+      const c=(S.customers||[]).find(x=>x.id===p.customer_id);
+      if(!c)continue;
+      c.payments=c.payments||[];
+      const i=c.payments.findIndex(x=>x.id===p.id);
+      if(p.deleted){if(i>=0)c.payments.splice(i,1);continue}
+      const row={id:p.id,amount:Number(p.amount),date:p.date,note:p.note||'',kind:p.kind||''};
+      if(i>=0)c.payments[i]=row;else c.payments.push(row);
+      if(PEND_PAY[p.id])delete PEND_PAY[p.id];
+    }
+    (S.customers||[]).forEach(function(c){if(c.payments)c.payments.sort(function(a,b){return String(a.date).localeCompare(String(b.date))})});
   }
   for(const r of (d.receipts||[])){
     const i=RECEIPTS.findIndex(x=>x.id===r.id);
@@ -689,8 +743,16 @@ async function saveNow(c){
   if(!TOKEN)return {ok:false,err:'مش مسجل دخول — سجّل الدخول تاني عشان البيانات تتحفظ على السيرفر'};
   const js=JSON.stringify(c);
   try{
-    const r=await rpc('inst_save_customer',{p_token:TOKEN,p_id:c.id,p_doc:c});
-    PUSHED.customers[c.id]=js;
+    const r=await rpc('inst_save_customer',{p_token:TOKEN,p_id:c.id,p_doc:c,p_base_rev:(REVS[c.id]==null?null:REVS[c.id])});
+    if(r&&r.conflict){
+      CONFLICT[c.id]={doc:r.doc,rev:r.rev,local:c};
+      PUSHED.customers[c.id]=docKey(c);
+      try{localStorage.setItem(CACHE_KEY,JSON.stringify({customers:S.customers,cheques:S.cheques,expenses:S.expenses}))}catch(e){}
+      setNet(true);
+      return {ok:false,conflict:true,rev:r.rev};
+    }
+    if(r&&r.rev!=null)REVS[c.id]=Number(r.rev);
+    PUSHED.customers[c.id]=docKey(c);
     try{localStorage.setItem(CACHE_KEY,JSON.stringify({customers:S.customers,cheques:S.cheques,expenses:S.expenses}))}catch(e){}
     setNet(true);
     return {ok:true,at:(r&&r.updated_at)||null};
@@ -1647,6 +1709,49 @@ function printPapers(c,which){
   printHtml('<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>أوراق '+esc(cname(c))+'</title><style>'+DOC_CSS+'</style></head><body>'+parts.join('')+'</body></html>');
 }
 
+function conflictBanner(c){
+  if(!CONFLICT[c.id])return '';
+  return `<div class="item" style="border-color:var(--warn);background:rgba(255,193,7,.08);margin-bottom:10px">
+    <div class="nm" style="color:var(--warn)">العميل ده اتعدل من جهاز تاني</div>
+    <div class="sub">التعديل بتاعك متحفظش فوق تعديل الجهاز التاني. شوف الفرق واختار.</div>
+    <div class="row" style="gap:8px;margin-top:8px"><button class="btn" id="cfx" data-cf="${esc(c.id)}" style="flex:2">شوف الفرق واختار</button></div></div>`;
+}
+function conflictModal(id){
+  const cf=CONFLICT[id];if(!cf)return;
+  const c=S.customers.find(x=>x.id===id);if(!c)return;
+  const mine=cf.local||c, srv=cf.doc||{};
+  const skip={payments:1,rl:1};
+  const labels={name:'الاسم',phone:'الموبايل',guarantor:'الضامن',branch:'الفرع',note:'ملاحظة',price:'السعر',down:'المقدم',months:'عدد الشهور',monthly:'القسط',dueDay:'يوم الاستحقاق',firstDue:'أول قسط',rate:'نسبة الفايدة',annual:'الفايدة السنوية',rateBase:'أساس الفايدة',blocked:'محظور',vin:'الشاسيه',engine:'الموتور',carKindText:'نوع العربية'};
+  let diffs=[];
+  Object.keys(labels).forEach(function(k){
+    const a=mine[k],b=srv[k];
+    if(JSON.stringify(a)===JSON.stringify(b))return;
+    diffs.push(`<tr><td>${labels[k]}</td><td style="color:var(--warn)">${esc(String(a==null||a===''?'—':a))}</td><td style="color:var(--good)">${esc(String(b==null||b===''?'—':b))}</td></tr>`);
+  });
+  const mv=mine.vehicle||{},sv=srv.vehicle||{};
+  ['kind','model','year'].forEach(function(k){
+    if(JSON.stringify(mv[k])===JSON.stringify(sv[k]))return;
+    diffs.push(`<tr><td>${k==='kind'?'نوع الموديل':(k==='model'?'الموديل':'السنة')}</td><td style="color:var(--warn)">${esc(String(mv[k]||'—'))}</td><td style="color:var(--good)">${esc(String(sv[k]||'—'))}</td></tr>`);
+  });
+  const d=modal(`<h3>العميل ده اتعدل من جهاز تاني</h3>
+  <div class="sub">العميل: ${esc(cname(c))} · نسختك مبنية على إصدار ${esc(String(REVS[id]||'?'))} والسيرفر عنده ${esc(String(cf.rev))}</div>
+  ${diffs.length?`<table style="width:100%;font-size:14px;margin-top:10px;border-collapse:collapse"><tr class="sub"><th align="right">البيان</th><th align="right">عندك</th><th align="right">على السيرفر</th></tr>${diffs.join('')}</table>`:'<div class="empty">مفيش فروق في بيانات العميل نفسه (الفروق في الدفعات بس).</div>'}
+  <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap">
+    <button class="btn2" id="cfkeep" style="flex:1">امسح تعديلي وخُد بتاع السيرفر</button>
+    <button class="btn" id="cfmine" style="flex:1">خلّي تعديلي (هيكتب فوق اللي على السيرفر)</button>
+  </div><div class="err" id="cfe"></div>`);
+  d.querySelector('#cfkeep').onclick=()=>{
+    const idx=S.customers.findIndex(x=>x.id===id);
+    if(idx>=0){const srvDoc=JSON.parse(JSON.stringify(cf.doc));S.customers[idx]=srvDoc;PUSHED.customers[id]=JSON.stringify(srvDoc)}
+    delete CONFLICT[id];d.remove();render();toast('خدت نسخة السيرفر ✔');
+  };
+  d.querySelector('#cfmine').onclick=async()=>{
+    const mineDoc=c;REVS[id]=Number(cf.rev);delete CONFLICT[id];d.remove();
+    const r=await saveNow(mineDoc);
+    render();
+    toast(r.ok?'اتحفظ تعديلك ✔':(r.conflict?'حصل تعارض تاني، شوفه من جديد':'ماحفظتش: '+(r.err||'')));
+  };
+}
 function vCustomer(id){
   const c=S.customers.find(x=>x.id===id);if(!c)return '<div class="empty">العميل غير موجود</div>';
   const ri=rateInfo(c);
@@ -1764,8 +1869,17 @@ function payModal(c){
     if(!dt){e.textContent='اختار التاريخ';return}
     if(dt>todayISO()){e.textContent='التاريخ لسه مجاش';return}
     if(a>info(c).remaining+0.005){e.textContent='المبلغ أكبر من المتبقي ('+fmt(info(c).remaining)+')';return}
-    c.payments.push({id:nid(),amount:a,date:dt,note:'دفعة'});save();d.remove();render();toast('اتسجلت دفعة '+fmt(a)+' ج.م ✔')};
+    const pay={id:nid(),amount:a,date:dt,note:'دفعة'};
+    payAdd(c,pay);d.remove();render();toast('اتسجلت دفعة '+fmt(a)+' ج.م ✔')};
   setTimeout(()=>d.querySelector('#pa').select(),50);
+}
+function payAdd(c,pay){
+  c.payments=c.payments||[];
+  c.payments.push(pay);
+  PEND_PAY[pay.id]=pay;
+  idbPut('outbox','pay:'+pay.id,{pay:pay,customer:c.id,ts:Date.now()});
+  saveSnapshot();
+  flush();
 }
 function expModal(){
   const d=modal(`<h3>مصروف جديد</h3><label class="f">البيان</label><input class="in sm" id="ed" placeholder="مثال: صيانة، إيجار">
@@ -1825,14 +1939,15 @@ function addCustModal(){
     if(rateMode!=='auto'&&!(rate>=0&&rate<500)){e.textContent='راجع نسبة الفايدة';return}
     const tmp={price:price,down:down,months:months,rate:rate,rateMode:rateMode,annual:annualRate()};
     const monthly=effMonthly(tmp)||Math.max(0,Math.round((price-down)/months));
-    const c={id:'c'+(maxId+1),name,phone,guarantor:guar,branch,vehicle:{kind,model,year,cost:null},carKindText:kind,price,down,months,monthly:monthly,dueDay:day,firstDue:first,downDate:todayISO(),payments:[],blocked:false,note:'',rate:rate>0?String(rate):'',rateMode:rateMode};
+    const c={id:uuidv4(),name,phone,guarantor:guar,branch,vehicle:{kind,model,year,cost:null},carKindText:kind,price,down,months,monthly:monthly,dueDay:day,firstDue:first,downDate:todayISO(),payments:[],blocked:false,note:'',rate:rate>0?String(rate):'',rateMode:rateMode};
     if(rateMode==='auto')c.annual=String(annualRate());
     c.rateBase='financed';
     const vin=g('ncVin'),eng=g('ncEng');if(vin)c.vin=vin;if(eng)c.engine=eng;
-    if(down>0)c.payments.push({id:nid(),amount:down,date:c.downDate,note:'مقدم'});
+    /* المقدم بيتسجل كدفعة مستقلة بعد حفظ العميل */
     S.customers.push(c);
     const rr=await saveNow(c);
     if(!rr.ok){S.customers=S.customers.filter(function(x){return x.id!==c.id});e.textContent='ماحفظتش على السيرفر: '+rr.err;return}
+    if(down>0){payAdd(c,{id:nid(),amount:Number(down),date:c.downDate,note:'مقدم'})}
     d.remove();toast('اتضاف العميل ✔');location.hash='#/customer/'+c.id;
   };
 }
@@ -3047,7 +3162,7 @@ function render(){
   if(NODATA){const a=document.getElementById('app');a.innerHTML=noDataHtml();const rb=document.getElementById('ndRetry');if(rb)rb.onclick=()=>{NODATA=false;enterApp()};const bb=document.getElementById('backBtn');if(bb)bb.style.display='none';return}
   const h=location.hash||'#/';let k='home',html;
   if(h.startsWith('#/customers')){k='cust';html=vCust()}
-  else if(h.startsWith('#/customer/')){k='cust';html=vCustomer(h.split('/')[2])}
+  else if(h.startsWith('#/customer/')){k='cust';const _cid=h.split('/')[2];html=vCustomer(_cid);const _cfc=S.customers.find(x=>x.id===_cid);if(_cfc)html=conflictBanner(_cfc)+html}
   else if(h.startsWith('#/reminders')){k='rem';html=vRem()}
   else if(h.startsWith('#/cheques')){k='ch';html=vCheques()}
   else if(h.startsWith('#/accounts')){k='acc';html=vAcc()}
@@ -3076,6 +3191,7 @@ function bind(h){
     $$('[data-cs]').forEach(b=>b.onchange=()=>{const c=S.cheques.find(c=>c.id===b.dataset.cs);if(c&&chequeStates[b.value]){c.status=b.value;save();render()}});
   }else if(h.startsWith('#/reminders')){
     $$('[data-rd]').forEach(b=>b.onclick=()=>{remDays=Number(b.dataset.rd);render()});
+    $$('[data-cf]').forEach(b=>b.onclick=()=>conflictModal(b.dataset.cf));
     $$('[data-sent]').forEach(b=>b.onclick=()=>{const parts=b.dataset.sent.split('|');const kind=parts[0],cid=parts[1],date=parts[2];const c=S.customers.find(x=>x.id===cid);if(!c)return;const box=kind==='rm'?(c.rm=c.rm||{}):(c.rl=c.rl||{});if(box[date])delete box[date];else box[date]=todayISO();save();const y=window.scrollY;render();window.scrollTo(0,y)});
   }else if(h.startsWith('#/customers')){
     $$('.chip[data-f]').forEach(c=>c.onclick=()=>{flt=c.dataset.f;pageN=60;render()});
