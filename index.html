@@ -1874,6 +1874,7 @@ async function showAuth(msg){
       bt.disabled=true;bt.textContent='بيتعمل…';
       try{
         const r=await rpc('inst_bootstrap',{p_email:em,p_name:nm,p_password:p1,p_branch:null});
+        if(!r||!r.token)throw new Error((r&&r.message)||'مش قادر أعمل الحساب');
         TOKEN=r.token;ME=r.user;localStorage.setItem(TOK_KEY,TOKEN);await enterApp();
       }catch(e){er.textContent=e.message||'حصلت مشكلة';bt.disabled=false;bt.textContent='إنشاء الحساب'}
     };
@@ -1895,6 +1896,7 @@ async function showAuth(msg){
     bt.disabled=true;bt.textContent='بيدخل…';
     try{
       const r=await rpc('inst_login',{p_email:em,p_password:pw});
+      if(!r||!r.token)throw new Error((r&&r.message)||'البريد أو كلمة السر غلط');
       TOKEN=r.token;ME=r.user;localStorage.setItem(TOK_KEY,TOKEN);await enterApp();
     }catch(e){er.textContent=e.message||'مش قادر أدخل';bt.disabled=false;bt.textContent='دخول'}
   };
