@@ -506,7 +506,16 @@ function startPoll(){
       if(changed){applyLoad(d,false);NODATA=false;render()}else if(NODATA){NODATA=false;render()}
       setNet(true);
     }catch(e){if(!isAuthErr(e)){setNet(false,netMsgFor(e));if(!hasLocalData()){NODATA=true;render()}}if(isAuthErr(e))doLogout('الجلسة انتهت، سجّل الدخول تاني')}
-  },15000);
+  },3000);
+  document.addEventListener('visibilitychange',function(){
+    if(!document.hidden&&TOKEN&&!flushing){
+      rpc('inst_load',{p_token:TOKEN,p_since:LASTSYNC}).then(function(d){
+        const ch=(d.customers||[]).length+(d.cheques||[]).length+(d.expenses||[]).length+(d.receipts||[]).length+(d.users||[]).length>0;
+        if(ch){applyLoad(d,false);render()}
+        setNet(true);
+      }).catch(function(){});
+    }
+  });
 }
 function doLogout(msg){
   NODATA=false;SAFE=false;setStale(false);
