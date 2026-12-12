@@ -25,7 +25,7 @@ jobs:
           echo "http=$code body=$(cat /tmp/h.json)"
           [ "$code" = "200" ] || { echo "::error::قراءة الداتا فشلت"; exit 1; }
           python3 -c "import json,sys;d=json.load(open('/tmp/h.json'));sys.exit(0 if d.get('ok') and int(d.get('customers',0))>=1 and int(d.get('users',0))>=1 else 1)" || { echo "::error::الداتا مش زي المتوقع"; exit 1; }
-      - name: login + read (optional: needs SMOKE_EMAIL / SMOKE_PASS secrets)
+      - name: login and read (optional, needs SMOKE_EMAIL and SMOKE_PASS secrets)
         env:
           SMOKE_EMAIL: ${{ secrets.SMOKE_EMAIL }}
           SMOKE_PASS: ${{ secrets.SMOKE_PASS }}
