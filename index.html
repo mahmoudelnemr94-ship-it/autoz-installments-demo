@@ -212,7 +212,15 @@ function seed(){
 }
 /* ================= shared store (Supabase) ================= */
 const SUPA={url:'https://dyhccamltemhmfsedgnd.supabase.co',key:'sb_publishable_tK91c67xxA02UcT0lFSidA_ftnn9Yd3'};
-const TOK_KEY='zayat_tok_v1', CACHE_KEY='zayat_cache_v2';
+const TOK_KEY='zayat_tok_v1', CACHE_KEY='zayat_cache_v2', DEV_KEY='kz_dev_v1';
+/* معرّف الجهاز: بيتولد مرة واحدة على المتصفح ويفضل حتى بعد الخروج، عشان نعرف «جهاز جديد» */
+function devId(){
+  try{
+    let d=localStorage.getItem(DEV_KEY);
+    if(!d){d=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():('d'+Date.now().toString(36)+Math.random().toString(36).slice(2,10));localStorage.setItem(DEV_KEY,d)}
+    return d;
+  }catch(e){return ''}
+}
 let S={customers:[],cheques:[],expenses:[]};
 let TOKEN=null,ME=null,USERS=[],BRANCHES=[],RECEIPTS=[],LASTSYNC=null,OFFLINE=false;
 /* ---------- نسبة الفايدة السنوية (الحساب الأوتوماتيك) ---------- */
@@ -2068,7 +2076,7 @@ async function showAuth(msg){
     if(!em||!pw){er.textContent='اكتب الإيميل أو التليفون وكلمة السر';return}
     bt.disabled=true;bt.textContent='بيدخل…';
     try{
-      const r=await rpc('inst_login',{p_email:em,p_password:pw});
+      const r=await rpc('inst_login',{p_email:em,p_password:pw,p_dev:devId()});
       if(!r||!r.token)throw new Error((r&&r.message)||'البريد أو كلمة السر غلط');
       TOKEN=r.token;ME=r.user;localStorage.setItem(TOK_KEY,TOKEN);await enterApp();
     }catch(e){er.textContent=e.message||'مش قادر أدخل';bt.disabled=false;bt.textContent='دخول'}
