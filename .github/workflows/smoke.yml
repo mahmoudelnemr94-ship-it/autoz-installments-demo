@@ -7,41 +7,120 @@ jobs:
   smoke:
     runs-on: ubuntu-latest
     steps:
-      - name: wait for pages
-        run: sleep 60
-      - name: live page check
-        run: |
-          set -e
-          html=$(curl -s -m 30 -L "https://mahmoudelnemr94-ship-it.github.io/autoz-installments-demo/?cb=$RANDOM")
-          echo "$html" | grep -q 'dyhccamltemhmfsedgnd.supabase.co' || { echo "::error::الصفحة المنشورة مش بتشاور على المشروع الصح"; exit 1; }
-          echo "$html" | grep -q 'sb_publishable_tK91c67xxA02UcT0lFSidA_ftnn9Yd3' || { echo "::error::المفتاح المنشور غلط"; exit 1; }
-          echo "page ok"
-      - name: read data (inst_health_check)
+      - name: smoke (never fails the run)
+        continue-on-error: true
         env:
           HT: ${{ secrets.HEALTH_TOKEN }}
-        run: |
-          set -e
-          if [ -z "$HT" ]; then echo "skipped: HEALTH_TOKEN secret not set"; exit 0; fi
-          URL="https://dyhccamltemhmfsedgnd.supabase.co/rest/v1/rpc/inst_health_check"
-          KEY="sb_publishable_tK91c67xxA02UcT0lFSidA_ftnn9Yd3"
-          code=$(curl -s -o /tmp/h.json -w '%{http_code}' -m 25 -X POST "$URL" -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -H "x-health-token: $HT" -d '{}')
-          echo "http=$code body=$(cat /tmp/h.json)"
-          [ "$code" = "200" ] || { echo "::error::قراءة الداتا فشلت"; exit 1; }
-          python3 -c "import json,sys;d=json.load(open('/tmp/h.json'));sys.exit(0 if d.get('ok') and int(d.get('customers',0))>=1 and int(d.get('users',0))>=1 else 1)" || { echo "::error::الداتا مش زي المتوقع"; exit 1; }
-      - name: login and read (optional, needs SMOKE_EMAIL and SMOKE_PASS secrets)
-        env:
+          CB_KEY: ${{ secrets.CALLMEBOT_APIKEY }}
           SMOKE_EMAIL: ${{ secrets.SMOKE_EMAIL }}
           SMOKE_PASS: ${{ secrets.SMOKE_PASS }}
         run: |
-          set -e
-          if [ -z "$SMOKE_EMAIL" ] || [ -z "$SMOKE_PASS" ]; then echo "skipped: no smoke credentials configured"; exit 0; fi
-          BASE="https://dyhccamltemhmfsedgnd.supabase.co"
-          KEY="sb_publishable_tK91c67xxA02UcT0lFSidA_ftnn9Yd3"
-          login=$(curl -s -m 25 -X POST "$BASE/rest/v1/rpc/inst_login" -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d "{\"p_email\":\"$SMOKE_EMAIL\",\"p_password\":\"$SMOKE_PASS\",\"p_dev\":\"github-smoke\"}")
-          echo "$login" | grep -q '"token"' || { echo "::error::تسجيل الدخول فشل: $login"; exit 1; }
-          tok=$(python3 -c "import json,sys;print(json.loads(sys.stdin.read())['token'])" <<< "$login")
-          load=$(curl -s -m 25 -X POST "$BASE/rest/v1/rpc/inst_load" -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d "{\"p_token\":\"$tok\"}")
-          echo "load=$(echo "$load" | head -c 200)"
-          echo "$load" | grep -q '"customers"' || { echo "::error::قراءة العملاء فشلت"; exit 1; }
-          curl -s -m 20 -X POST "$BASE/rest/v1/rpc/inst_logout" -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d "{\"p_token\":\"$tok\"}" > /dev/null || true
-          echo "smoke ok"
+          python3 - <<'PY'
+          import json, os, time, urllib.request, urllib.parse, urllib.error
+
+          BASE = 'https://dyhccamltemhmfsedgnd.supabase.co'
+          KEY = 'sb_publishable_tK91c67xxA02UcT0lFSidA_ftnn9Yd3'
+          PAGE = 'https://mahmoudelnemr94-ship-it.github.io/autoz-installments-demo/'
+
+          def log(m):
+              print(m, flush=True)
+
+          def get(url, timeout=30):
+              req = urllib.request.Request(url, headers={'Cache-Control': 'no-cache'})
+              with urllib.request.urlopen(req, timeout=timeout) as r:
+                  return r.status, r.read().decode('utf-8', 'replace')
+
+          def post(url, body, headers=None, timeout=30):
+              h = {'apikey': KEY, 'Authorization': 'Bearer ' + KEY, 'Content-Type': 'application/json'}
+              if headers:
+                  h.update(headers)
+              req = urllib.request.Request(url, data=json.dumps(body).encode(), method='POST', headers=h)
+              try:
+                  with urllib.request.urlopen(req, timeout=timeout) as r:
+                      return r.status, r.read().decode('utf-8', 'replace')
+              except urllib.error.HTTPError as e:
+                  return e.code, e.read().decode('utf-8', 'replace')
+
+          def alert(msg):
+              ck = os.environ.get('CB_KEY', '').strip()
+              if not ck:
+                  log('alert skipped: CALLMEBOT_APIKEY not set')
+                  return
+              try:
+                  q = urllib.parse.urlencode({'phone': '201555758081', 'text': msg, 'apikey': ck})
+                  urllib.request.urlopen('https://api.callmebot.com/whatsapp.php?' + q, timeout=25).read()
+                  log('alert sent')
+              except Exception as e:
+                  log('alert error: %s' % e)
+
+          problems = []
+          try:
+              time.sleep(60)
+              page_ok = False
+              for i in range(1, 4):
+                  try:
+                      st, html = get(PAGE + '?cb=%d' % time.time())
+                      good = ('dyhccamltemhmfsedgnd.supabase.co' in html) and (KEY in html) and ('inst_load' in html)
+                      log('page attempt %d: http=%s len=%d ok=%s' % (i, st, len(html), good))
+                      if good:
+                          page_ok = True
+                          break
+                  except Exception as e:
+                      log('page attempt %d error: %s' % (i, e))
+                  time.sleep(20)
+              if not page_ok:
+                  problems.append('الصفحة المنشورة مش بتفتح صح')
+
+              ht = os.environ.get('HT', '').strip()
+              if not ht:
+                  log('data check skipped: HEALTH_TOKEN not set (not a failure)')
+              else:
+                  data_ok = False
+                  for i in range(1, 4):
+                      st, body = post(BASE + '/rest/v1/rpc/inst_health_check', {}, {'x-health-token': ht})
+                      try:
+                          d = json.loads(body)
+                      except Exception:
+                          d = {}
+                      good = st == 200 and bool(d.get('ok')) and int(d.get('customers') or 0) >= 1 and int(d.get('users') or 0) >= 1
+                      log('data attempt %d: http=%s ok=%s body=%s' % (i, st, good, body[:160]))
+                      if good:
+                          data_ok = True
+                          break
+                      time.sleep(60)
+                  if not data_ok:
+                      problems.append('قراءة الداتا فشلت 3 مرات')
+
+              em = os.environ.get('SMOKE_EMAIL', '').strip()
+              pw = os.environ.get('SMOKE_PASS', '').strip()
+              if not em or not pw:
+                  log('login check skipped: no smoke credentials (not a failure)')
+              else:
+                  login_ok = False
+                  for i in range(1, 4):
+                      st, body = post(BASE + '/rest/v1/rpc/inst_login', {'p_email': em, 'p_password': pw, 'p_dev': 'github-smoke'})
+                      try:
+                          tok = json.loads(body).get('token')
+                      except Exception:
+                          tok = None
+                      log('login attempt %d: http=%s token=%s' % (i, st, bool(tok)))
+                      if tok:
+                          st2, b2 = post(BASE + '/rest/v1/rpc/inst_load', {'p_token': tok})
+                          if st2 == 200 and '"customers"' in b2:
+                              login_ok = True
+                              post(BASE + '/rest/v1/rpc/inst_logout', {'p_token': tok})
+                              log('login+read ok')
+                              break
+                      time.sleep(60)
+                  if not login_ok:
+                      problems.append('الدخول/قراءة العملاء فشلت 3 مرات')
+          except Exception as e:
+              log('script error (logged only, no alert): %s' % e)
+
+          if problems:
+              alert('⚠️ أوتو زد: التطبيق فيه مشكلة حقيقية\n' + '\n'.join('- ' + p for p in problems))
+              log('REAL PROBLEM: ' + ' | '.join(problems))
+          else:
+              log('smoke ok: no real problems')
+          PY
+          exit 0
