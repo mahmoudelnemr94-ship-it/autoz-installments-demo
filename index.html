@@ -1964,7 +1964,7 @@ function addCustModal(){
   <label class="f" style="margin-top:10px">اسم العميل</label><input class="in sm" id="ncName" placeholder="الاسم زي ما هو في العقد">
   <label class="f">الموبايل</label><input class="in sm" id="ncPhone" inputmode="tel" dir="ltr" placeholder="01xxxxxxxxx">
   <label class="f">الضامن</label><input class="in sm" id="ncGuar" placeholder="مثال: أحمد السيد (الأب)">
-  <label class="f">الفرع</label>${isAdmin()?`<input class="in sm" id="ncBranch" list="ncBr" placeholder="اكتب اسم الفرع"><datalist id="ncBr">${branches.map(b=>`<option>${esc(b)}</option>`).join('')}</datalist>`:`<select class="in sm" id="ncBranch">${branches.map(b=>`<option>${esc(b)}</option>`).join('')}</select>`}
+  <label class="f">الفرع</label>${isAdmin()?`<select class="in sm" id="ncBranch">${branches.map(b=>`<option>${esc(b)}</option>`).join('')}</select>`:`<select class="in sm" id="ncBranch">${branches.map(b=>`<option>${esc(b)}</option>`).join('')}</select>`}
   <label class="f">نوع العربية</label><input class="in sm" id="ncKind" placeholder="اكتب نوع السيارة زي ما هيتطبع">
   <div class="row" style="gap:8px;align-items:flex-end"><label class="f" style="flex:1">الموديل<input class="in sm" id="ncModel" placeholder="تويوتا هايس"></label><label class="f" style="flex:0 0 100px">السنة<input class="in sm" id="ncYear" inputmode="numeric" placeholder="2020"></label></div>
   <div class="row" style="gap:8px;align-items:flex-end"><label class="f" style="flex:1">رقم الشاسيه (اختياري)<input class="in sm" id="ncVin" dir="ltr"></label><label class="f" style="flex:1">رقم الماتور (اختياري)<input class="in sm" id="ncEng" dir="ltr"></label></div>
@@ -2564,7 +2564,7 @@ function addUserModal(){
   '<label class="f">الاسم</label><input class="in sm" id="uName">'+
   '<label class="f">التليفون (بيتدخل بيه)</label><input class="in sm" id="uPhone" dir="ltr" inputmode="tel" placeholder="01000000000">'+
   '<label class="f">الإيميل (اختياري)</label><input class="in sm" id="uMail" type="email" dir="ltr">'+
-  '<label class="f">الفرع</label><input class="in sm" id="uBranch" list="brList" placeholder="اكتب اسم الفرع"><datalist id="brList">'+BRANCHES.map(b=>'<option>'+esc(b)+'</option>').join('')+'</datalist>'+
+  '<label class="f">الفرع</label><select class="in sm" id="uBranch">'+BRANCHES.map(b=>'<option>'+esc(b)+'</option>').join('')+'</select>'+
   '<label class="f">الدور</label><input class="in sm" id="uRoleTxt" value="مندوب" disabled>'+
   '<label class="f">كلمة السر (سيبها فاضية وأنا أعملها)</label><input class="in sm" id="uPass" dir="ltr" placeholder="اتوماتيك">'+
   '<div class="f">الصلاحيات</div><div class="sub" style="margin-bottom:2px">علّم اللي المندوب محتاجه. الافتراضي أقل صلاحية.</div>'+permGridHtml(DEFAULT_PERMS)+
@@ -2590,7 +2590,7 @@ function editUserModal(u){
   const d=modal('<h3>تعديل '+esc(u.name)+'</h3>'+
   '<label class="f">الاسم</label><input class="in sm" id="eName" value="'+esc(u.name)+'">'+
   '<label class="f">التليفون</label><input class="in sm" id="ePhone" dir="ltr" inputmode="tel" value="'+esc(u.phone||'')+'">'+
-  '<label class="f">الفرع</label><input class="in sm" id="eBranch" list="brList2" value="'+esc(u.branch||'')+'"><datalist id="brList2">'+BRANCHES.map(b=>'<option>'+esc(b)+'</option>').join('')+'</datalist>'+
+  '<label class="f">الفرع</label><select class="in sm" id="eBranch">'+BRANCHES.map(b=>'<option'+(String(b)===String(u.branch||'')?' selected':'')+'>'+esc(b)+'</option>').join('')+'</select>'+
   '<label class="f">كلمة سر جديدة (سيبها فاضية لو مش عايز تغيّرها)</label><input class="in sm" id="ePass" dir="ltr">'+
   '<div class="f">الصلاحيات</div><div class="sub" style="margin-bottom:2px">علّم أو شيل أي صلاحية في أي وقت.</div>'+permGridHtml(u.perms)+
   '<div class="err" id="eErr"></div>'+
@@ -2753,7 +2753,7 @@ function kzLeadModal(id){
   '<label class="f">الميزانية (اختياري)</label><input class="in sm" id="klBud" inputmode="decimal" value="'+(l.budget||'')+'">'+
   '<label class="f">الحالة</label><select class="in sm" id="klSt">'+KZ_ST.map(s=>'<option'+(s===l.status?' selected':'')+'>'+s+'</option>').join('')+'</select>'+
   '<label class="f">ميعاد المتابعة</label><input class="in sm" type="date" id="klFol" value="'+esc(l.follow||'')+'">'+
-  '<label class="f">الفرع</label>'+(isAdmin()?'<input class="in sm" id="klBr" list="klBrL" value="'+esc(l.branch||'')+'"><datalist id="klBrL">'+branches.map(b=>'<option>'+esc(b)+'</option>').join('')+'</datalist>':'<select class="in sm" id="klBr">'+branches.map(b=>'<option>'+esc(b)+'</option>').join('')+'</select>')+
+  '<label class="f">الفرع</label>'+(isAdmin()?'<select class="in sm" id="klBr">'+branches.map(b=>'<option'+(String(b)===String(l.branch||'')?' selected':'')+'>'+esc(b)+'</option>').join('')+'</select>':'<select class="in sm" id="klBr">'+branches.map(b=>'<option>'+esc(b)+'</option>').join('')+'</select>')+
   '<label class="f">ملاحظات</label><input class="in sm" id="klNotes" value="'+esc(l.notes||'')+'">'+
   '<div class="err" id="klErr"></div><div class="row" style="margin-top:10px;gap:10px"><button class="btn" id="klSave" style="flex:2">حفظ</button><button class="btn2" id="klCancel" style="flex:1">إلغاء</button></div>'+
   (id&&can('customers','del')?'<button class="btn2" id="klDel" style="margin-top:10px;width:100%;color:var(--bad)">مسح العميل المحتمل</button>':''));
@@ -2830,7 +2830,7 @@ function kzPaid(p){return (p.pays||[]).reduce((a,x)=>a+(Number(x.amount)||0),0)}
 function kzCustName(id){const c=S.customers.find(x=>x.id===id);return c?c.name:'(عميل محذوف)'}
 function kzBranchField(id,cur){
   const branches=isAdmin()?(BRANCHES.length?BRANCHES:[...new Set(S.customers.map(c=>c.branch))].filter(Boolean)):[ME.branch].filter(Boolean);
-  return '<label class="f">الفرع</label>'+(isAdmin()?'<input class="in sm" id="'+id+'" list="'+id+'L" value="'+esc(cur||'')+'"><datalist id="'+id+'L">'+branches.map(b=>'<option>'+esc(b)+'</option>').join('')+'</datalist>':'<select class="in sm" id="'+id+'">'+branches.map(b=>'<option>'+esc(b)+'</option>').join('')+'</select>');
+  return '<label class="f">الفرع</label><select class="in sm" id="'+id+'">'+branches.map(b=>'<option'+(String(b)===String(cur||'')?' selected':'')+'>'+esc(b)+'</option>').join('')+'</select>';
 }
 function kzCarModal(id){
   const cur=id?(KZ.data.car||[]).find(x=>x.id===id):null;if(id&&!cur)return;
