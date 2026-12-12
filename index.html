@@ -3206,7 +3206,7 @@ const KZ_CAR_ST=['متاح','محجوز','اتباع'];
 function kzStockTab(){return KZ.stab||'car'}
 function vKzStock(){
   if(!can('stock','view'))return '<h2>المخزون والمشتريات</h2><div class="empty">مالكش صلاحية تشوف القسم ده. كلم صاحب المعرض.</div>';
-  ['car','purchase'].forEach(k=>{if(!KZ.data[k]&&!KZ.loading[k]&&!KZ.err[k])kzLoad(k)});
+  ['car','purchase'].forEach(k=>{KZ.fetched=KZ.fetched||{};if(!KZ.fetched[k]&&!KZ.loading[k]){KZ.fetched[k]=1;kzLoad(k)}});
   const cars=(KZ.data.car||[]).map(x=>Object.assign({id:x.id,branch:x.branch},x.doc)),pur=(KZ.data.purchase||[]).map(x=>Object.assign({id:x.id,branch:x.branch},x.doc));
   const av=cars.filter(c=>c.status!=='اتباع'),val=av.reduce((a,c)=>a+(Number(c.cost)||0),0),owed=pur.reduce((a,p)=>a+Math.max(0,(Number(p.total)||0)-kzPaid(p)),0);
   const tab=kzStockTab(),loading=(KZ.loading.car||KZ.loading.purchase)&&!(KZ.data.car&&KZ.data.purchase);
@@ -3412,7 +3412,7 @@ function kzPayMap(ym){const m={};(KZ.data.pay||[]).forEach(x=>{if(x.doc.ym===ym)
 function kzPayRow(e,pm){const p=pm[e.id]||{};const base=p.base!=null?Number(p.base):Number(e.base)||0;const b=Number(p.bonus)||0,d=Number(p.deduct)||0,a=Number(p.advance)||0;return {base:base,bonus:b,deduct:d,advance:a,net:base+b-d-a,paid:!!p.paidDate,paidDate:p.paidDate||'',note:p.note||'',has:!!pm[e.id]}}
 function vKzHr(){
   if(!isAdmin())return '<h2>الموظفين والمرتبات</h2><div class="empty">القسم ده لصاحب المعرض (الأدمن) بس.</div>';
-  ['emp','pay'].forEach(k=>{if(!KZ.data[k]&&!KZ.loading[k]&&!KZ.err[k])kzLoad(k)});
+  ['emp','pay'].forEach(k=>{KZ.fetched=KZ.fetched||{};if(!KZ.fetched[k]&&!KZ.loading[k]){KZ.fetched[k]=1;kzLoad(k)}});
   if(!KZ.hym)KZ.hym=todayISO().slice(0,7);
   const tab=KZ.htab||'pay',E=kzEmps(),act=E.filter(e=>e.active!==false),pm=kzPayMap(KZ.hym);
   let tot=0,paid=0,unpaid=0;act.forEach(e=>{const r=kzPayRow(e,pm);tot+=r.net;if(r.paid)paid+=r.net;else unpaid+=r.net});
