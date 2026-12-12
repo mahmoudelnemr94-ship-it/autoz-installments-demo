@@ -399,7 +399,7 @@ function syncChip(){
   el.textContent='متزامن ✓';
   el.title=LASTSYNC?('آخر مزامنة: '+new Date(LASTSYNC).toLocaleString('ar-EG')):'';
 }
-const BUILD='2026-12-12 18:10';
+const BUILD='2026-12-12 19:55';
 function registerSW(){
   if(!('serviceWorker' in navigator))return;
   if(String(SUPA.url).indexOf('demo-mode')>=0)return;
@@ -2329,12 +2329,38 @@ let WA_HOURS={from:10,to:24,rest:0};
 const WA_SHOWROOM='201555758081';
 function waHourTxt(h){
   h=Number(h);if(!isFinite(h))h=0;
-  if(h===24||h===0)return '12 م';
-  if(h===12)return '12 م';
+  if(h===24||h===0)return '12 بالليل';
+  if(h===12)return '12 الضهر';
   return h<12?(h+' ص'):((h-12)+' م');
 }
 function waHoursTxt(){return waHourTxt(WA_HOURS.from)+' – '+waHourTxt(WA_HOURS.to)}
-function waRestToday(){return ((Number(WA_HOURS.rest)||0)&(1<<new Date().getDay()))?true:false}
+function cairoNow(){
+  try{
+    const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Cairo',hour12:false,weekday:'short',hour:'2-digit',minute:'2-digit'}).formatToParts(new Date());
+    const g=function(k){const p=parts.filter(function(x){return x.type===k})[0];return p?p.value:''};
+    const dm={Sun:0,Mon:1,Tue:2,Wed:3,Thu:4,Fri:5,Sat:6};
+    const wd=dm[g('weekday')];
+    return {h:Number(g('hour'))%24,m:Number(g('minute'))||0,dow:(wd==null?new Date().getDay():wd)};
+  }catch(e){const d=new Date();return {h:d.getHours(),m:d.getMinutes(),dow:d.getDay()}}
+}
+function waDayName(i){return ['الأحد','الاتنين','التلات','الأربع','الخميس','الجمعة','السبت'][i]||''}
+function waRestToday(){return ((Number(WA_HOURS.rest)||0)&(1<<cairoNow().dow))?true:false}
+function waNextWindow(){
+  const n=cairoNow(),from=Number(WA_HOURS.from),to=Number(WA_HOURS.to);
+  const mins=n.h*60+n.m;
+  const restBit=((Number(WA_HOURS.rest)||0)&(1<<n.dow))?true:false;
+  if(!restBit&&mins>=from*60&&mins<to*60)return {open:true};
+  if(!restBit&&mins<from*60)return {open:false,addDays:0,from:from,dow:n.dow};
+  let addDays=1,dow=(n.dow+1)%7,guard=0;
+  while(((Number(WA_HOURS.rest)||0)&(1<<dow))&&guard<8){dow=(dow+1)%7;addDays++;guard++}
+  return {open:false,addDays:addDays,from:from,dow:dow};
+}
+function waPromiseHtml(phone){
+  const w=waNextWindow(),hrs=waHoursTxt();
+  if(w.open)return 'حد من فريق أوتو زد هيكلمك على '+esc(phone)+' في أقرب وقت — وخلال ساعة في مواعيد العمل ('+hrs+').';
+  const when=(w.addDays===0)?('النهاردة الساعة '+waHourTxt(w.from)):((w.addDays===1)?('بكرة الساعة '+waHourTxt(w.from)):('يوم '+waDayName(w.dow)+' الساعة '+waHourTxt(w.from)));
+  return 'حد من فريق أوتو زد هيكلمك على '+esc(phone)+'. مواعيد العمل ('+hrs+') — بنبدأ نرد '+when+'.';
+}
 function inqWaLink(name,phone,car,bud,down){
   let m='السلام عليكم، أنا '+name+' — بعتّ استفسار من الموقع.';
   if(car)m+='\nالعربية اللي بدور عليها: '+car+'.';
@@ -2403,8 +2429,8 @@ async function inqSend(){
       '<div class="ic">✅</div><div class="h">وصلنا استفسارك يا '+esc(name)+'</div>'+
       '<div class="p">سجّلنا اللي بتدور عليه: '+esc(car||'مش محدد')+' · ميزانية '+esc(INQ.budget||'مش محددة')+' · مقدم '+esc(down||'مش محدد')+'.</div>'+
       '<div class="p">الفرع: <b>'+esc(br)+'</b></div>'+
-      '<div class="p">حد من فريق أوتو زد هيكلمك على '+esc(phone)+' في أقرب وقت — وخلال ساعة في مواعيد العمل ('+waHoursTxt()+').</div>'+
-      (waRestToday()?'<div class="sub" style="margin-top:8px">النهاردة يوم راحة، فالتواصل هيبقى أول يوم عمل.</div>':'')+
+      '<div class="p">'+waPromiseHtml(phone)+'</div>'+
+
       inqOptsHtml(INQ.budget,down)+
       '<a class="btn send" style="display:block;text-align:center;text-decoration:none" target="_blank" rel="noopener" href="'+esc(inqWaLink(name,phone,car,INQ.budget,down))+'">كلمنا على واتساب</a>'+
       '<div class="sub" style="margin-top:12px;line-height:1.8">الرسالة دي تأكيد استلام بس، مش حجز ولا التزام بسعر.</div>'+
