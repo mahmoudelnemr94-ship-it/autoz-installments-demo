@@ -1249,7 +1249,8 @@ function info(c){
   const daysLate=lateItems.length?daysBetween(lateItems[0].date,t):0;
   return {items,paid,total,remaining:Math.max(0,remaining),overdue,lateCount:lateItems.length,status,nextItem,daysLate};
 }
-function all(){if(ALLC)return ALLC;ALLC=S.customers.map(c=>({c,i:info(c)}));return ALLC}
+function all(){if(ALLC)return ALLC;ALLC=S.customers.filter(c=>!c.is_owner).map(c=>({c,i:info(c)}));return ALLC}
+function allIncl(){return S.customers.map(c=>({c,i:info(c)}))}
 function monthStr(y,m){return y+'-'+pad(m+1)}
 
 /* ---------- views ---------- */
@@ -2444,7 +2445,7 @@ async function xlKz(kind){
   try{const r=await rpc('inst_kz_list',{p_token:TOKEN,p_kind:kind});return r||[]}catch(e){return []}
 }
 async function buildExcel(){
-  const A=all();
+  const A=allIncl();
   const T=[];
   const cnameOf=function(c){return cname(c)};
   const phoneOf=function(c){return xlT(c.phone)};
