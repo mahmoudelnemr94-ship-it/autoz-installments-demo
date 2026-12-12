@@ -2544,6 +2544,26 @@ function xlAutoWeekly(){
   }catch(e){}
 }
 
+async function waCfgLoad(){
+  const box=document.getElementById('waBody');if(!box)return;
+  let c={enabled:true,big_amount:5000,digest_min:15,include_login:true};
+  try{const r=await rpc('inst_wa_cfg_get',{p_token:TOKEN});if(r&&typeof r==='object')c=Object.assign(c,r)}catch(e){}
+  const num=function(v,d){const n=Number(v);return (isFinite(n)&&n>0)?n:d};
+  box.innerHTML=
+    '<label class="row" style="gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="waEn" style="width:20px;height:20px"'+(c.enabled!==false?' checked':'')+'><span>إشعارات واتساب شغالة</span></label>'+
+    '<div class="row" style="gap:8px;align-items:flex-end;margin-top:10px"><label class="f" style="flex:1">حد المبلغ الكبير (ج.م)<input class="in sm" id="waBig" inputmode="numeric" value="'+num(c.big_amount,5000)+'"></label><button class="btn2" id="waBigSave" style="min-width:86px;padding:10px">حفظ</button></div>'+
+    '<div class="row" style="gap:8px;align-items:flex-end;margin-top:10px"><label class="f" style="flex:1">ملخص كل كام دقيقة<input class="in sm" id="waDig" inputmode="numeric" value="'+num(c.digest_min,15)+'"></label><button class="btn2" id="waDigSave" style="min-width:86px;padding:10px">حفظ</button></div>'+
+    '<label class="row" style="gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="waLogin" style="width:20px;height:20px"'+(c.include_login!==false?' checked':'')+'><span>إشعار عند تسجيل الدخول</span></label>'+
+    '<div class="sub" id="waMsg" style="margin-top:8px;min-height:18px"></div>';
+  const say=function(t,ok){const m=document.getElementById('waMsg');if(!m)return;m.textContent=t;m.style.color=ok?'var(--ok)':'var(--bad)'};
+  const save=async function(k,v){try{await rpc('inst_wa_cfg_set',{p_token:TOKEN,p_key:k,p_value:v});say('اتحفظ ✔',true)}catch(e){say('ماحفظتش: '+(e&&e.message?e.message:e),false)}};
+  const en=document.getElementById('waEn');if(en)en.onchange=function(){save('wa_enabled',en.checked?1:0)};
+  const lg=document.getElementById('waLogin');if(lg)lg.onchange=function(){save('wa_include_login',lg.checked?1:0)};
+  const bg=document.getElementById('waBig'),bgs=document.getElementById('waBigSave');
+  if(bgs)bgs.onclick=function(){const v=Number(bg.value);if(!(v>0)){say('اكتب مبلغ صح',false);return}save('wa_big_amount',v)};
+  const dg=document.getElementById('waDig'),dgs=document.getElementById('waDigSave');
+  if(dgs)dgs.onclick=function(){const v=Number(dg.value);if(!(v>=1&&v<=1440)){say('من دقيقة لـ 1440 دقيقة',false);return}save('wa_digest_min',v)};
+}
 function vAdmin(){
   if(!isAdmin())return '<div class="empty">الشاشة دي للمالك بس</div>';
   const owner=USERS.find(u=>u.role==='admin');
@@ -2573,7 +2593,7 @@ function vAdmin(){
   '<div class="row" style="gap:8px;align-items:flex-end;margin-top:10px"><label class="f" style="flex:1">النسبة السنوية %<input class="in sm" id="annRate" inputmode="decimal" value="'+fmtPct(annualRate())+'"></label><button class="btn2" id="annSave" style="min-width:86px;padding:10px">حفظ</button></div>'+
   '<div class="sub" id="annPrev" style="margin-top:8px">12 شهر = '+fmtPct(annualRate())+'% · 24 شهر = '+fmtPct(annualRate()*2)+'% · 36 شهر = '+fmtPct(annualRate()*3)+'%</div>'+
   '<div class="sub" style="margin-top:6px">التغيير بيسري على العملاء الجداد. العقود القديمة محفوظة بنسبتها زي ما اتحفظت.</div></div>'+
-  '<div class="card"><b>الفروع</b><div class="sub">'+(BRANCHES.length?BRANCHES.map(esc).join(' · '):'لسه مفيش فروع')+'</div></div>';
+  '<div class="card"><b>الإشعارات</b><div class="sub">إشعارات واتساب للمالك بس. لو إعداد مش متسجل بنعرض القيمة الافتراضية.</div><div id="waBody"><div class="sub">بيتحمّل…</div></div></div>'+'<div class="card"><b>الفروع</b><div class="sub">'+(BRANCHES.length?BRANCHES.map(esc).join(' · '):'لسه مفيش فروع')+'</div></div>';
 }
 function addUserModal(){
   const d=modal('<h3>مستخدم جديد</h3>'+
@@ -3405,7 +3425,7 @@ function bind(h){
     $$('[data-rc]').forEach(b=>b.onclick=()=>receiptModal(c,c.payments.find(p=>p.id===b.dataset.rc)));
     $$('[data-del]').forEach(b=>b.onclick=()=>{if(confirm('تحذف الدفعة دي؟')){c.payments=c.payments.filter(p=>p.id!==b.dataset.del);save();render()}});
   }else if(h.startsWith('#/admin')){
-    const au=$('#addUser');if(au)au.onclick=addUserModal;
+    waCfgLoad();const au=$('#addUser');if(au)au.onclick=addUserModal;
     $$('[data-eu]').forEach(b=>b.onclick=()=>{const u=USERS.find(x=>x.id===b.dataset.eu);if(u)editUserModal(u)});
     $$('[data-du]').forEach(b=>b.onclick=async()=>{const u=USERS.find(x=>x.id===b.dataset.du);if(!u)return;
       if(!confirm('تشيل حساب '+u.name+' خالص؟'))return;
