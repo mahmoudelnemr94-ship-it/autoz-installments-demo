@@ -2555,7 +2555,7 @@ async function waCfgLoad(){
     '<div class="row" style="gap:8px;align-items:flex-end;margin-top:10px"><label class="f" style="flex:1">ملخص كل كام دقيقة<input class="in sm" id="waDig" inputmode="numeric" value="'+num(c.digest_min,15)+'"></label><button class="btn2" id="waDigSave" style="min-width:86px;padding:10px">حفظ</button></div>'+
     '<label class="row" style="gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="waLogin" style="width:20px;height:20px"'+(c.include_login!==false?' checked':'')+'><span>إشعار عند تسجيل الدخول</span></label>'+
     '<div class="sub" id="waMsg" style="margin-top:8px;min-height:18px"></div>';
-  const say=function(t,ok){const m=document.getElementById('waMsg');if(!m)return;m.textContent=t;m.style.color=ok?'var(--ok)':'var(--bad)'};
+  const say=function(t,ok){if(typeof toast==='function')toast(t);const m=document.getElementById('waMsg');if(!m)return;m.textContent=t;m.style.color=ok?'var(--ok)':'var(--bad)'};
   const save=async function(k,v){try{await rpc('inst_wa_cfg_set',{p_token:TOKEN,p_key:k,p_value:v});say('اتحفظ ✔',true)}catch(e){say('ماحفظتش: '+(e&&e.message?e.message:e),false)}};
   const en=document.getElementById('waEn');if(en)en.onchange=function(){save('wa_enabled',en.checked?1:0)};
   const lg=document.getElementById('waLogin');if(lg)lg.onchange=function(){save('wa_include_login',lg.checked?1:0)};
