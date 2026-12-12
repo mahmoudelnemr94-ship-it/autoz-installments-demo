@@ -223,7 +223,7 @@ function devId(){
 let S={customers:[],cheques:[],expenses:[]};
 let TOKEN=null,ME=null,USERS=[],BRANCHES=[],RECEIPTS=[],LASTSYNC=null,OFFLINE=false;
 /* ---------- نسبة الفايدة السنوية (الحساب الأوتوماتيك) ---------- */
-let ANNUAL_RATE=null;const RATE_DEF=30;
+let ANNUAL_RATE=null;let ANN_READY=false;const RATE_DEF=30;
 function annualRate(){const v=Number(ANNUAL_RATE);return (v>0?v:RATE_DEF)}
 function fmtPct(v){const n=Math.round((Number(v)||0)*100)/100;return String(n)}
 function loadAnnualLocal(){try{const v=Number(localStorage.getItem('zayat_annual_rate'));if(v>0)ANNUAL_RATE=v}catch(e){}}
@@ -236,6 +236,8 @@ async function loadAnnualRate(){
     const c=await idbGet('kv','rate');
     if(c>0)ANNUAL_RATE=c;
   }
+  ANN_READY=true;
+  try{if((location.hash||'').indexOf('#/admin')===0)render()}catch(e){}
 }
 function rateBreakdownHtml(c){
   const r=rateInfo(c),m=effMonthly(c)||0;
@@ -624,6 +626,8 @@ function doLogout(msg){
   TOKEN=null;ME=null;localStorage.removeItem(TOK_KEY);clearInterval(pollTimer);
   try{clearLocalData()}catch(e){}
   const b=document.getElementById('offbar');if(b)b.remove();
+  try{const ob=document.getElementById('outBtn');if(ob){ob.style.display='none';ob.textContent='';ob.removeAttribute('title')}}catch(e){}
+  try{document.title='أقساط وحسابات المعرض | أوتو زد'}catch(e){}
   showAuth(msg||'');
 }
 async function safeLogout(msg,silent){
@@ -823,7 +827,10 @@ async function saveNow(c){
   if(!TOKEN)return {ok:false,err:'مش مسجل دخول — سجّل الدخول تاني عشان البيانات تتحفظ على السيرفر'};
   const js=JSON.stringify(c);
   try{
-    const r=await rpc('inst_save_customer',{p_token:TOKEN,p_id:c.id,p_doc:c,p_base_rev:(REVS[c.id]==null?null:REVS[c.id])});
+    const r=await Promise.race([
+      rpc('inst_save_customer',{p_token:TOKEN,p_id:c.id,p_doc:c,p_base_rev:(REVS[c.id]==null?null:REVS[c.id])}),
+      new Promise(function(_,rej){setTimeout(function(){const er=new Error('السيرفر ماردّش في الوقت — يمكن النت واقف');er.net=true;rej(er)},15000)})
+    ]);
     if(r&&r.conflict){
       CONFLICT[c.id]={doc:r.doc,rev:r.rev,local:c};
       PUSHED.customers[c.id]=docKey(c);
@@ -838,7 +845,9 @@ async function saveNow(c){
     return {ok:true,at:(r&&r.updated_at)||null};
   }catch(e){
     delete PUSHED.customers[c.id];
-    return {ok:false,err:String((e&&e.message)||e||'الحفظ فشل')};
+    const m=String((e&&e.message)||e||'الحفظ فشل');
+    const net=(e&&e.net)||((!e||!e.status)&&(/Failed to fetch|NetworkError|Load failed|network|ماردّش/i.test(m)||(typeof navigator!=='undefined'&&navigator.onLine===false)));
+    return {ok:false,err:m,net:!!net};
   }
 }
 function missingModal(c){
@@ -2054,10 +2063,45 @@ function addCustModal(){
     const vin=g('ncVin'),eng=g('ncEng');if(vin)c.vin=vin;if(eng)c.engine=eng;
     /* المقدم بيتسجل كدفعة مستقلة بعد حفظ العميل */
     S.customers.push(c);
-    const rr=await saveNow(c);
-    if(!rr.ok){S.customers=S.customers.filter(function(x){return x.id!==c.id});e.textContent='ماحفظتش على السيرفر: '+rr.err;return}
-    if(down>0){payAdd(c,{id:nid(),amount:Number(down),date:c.downDate,note:'مقدم'})}
-    d.remove();toast('اتضاف العميل ✔');location.hash='#/customer/'+c.id;
+    const sBtn=d.querySelector('#ncSave');
+    const finish=function(){
+      if(down>0){payAdd(c,{id:nid(),amount:Number(down),date:c.downDate,note:'مقدم'})}
+      d.remove();toast('اتضاف العميل ✔');location.hash='#/customer/'+c.id;
+    };
+    const showRetry=function(msg){
+      e.textContent=msg;
+      if(!d.querySelector('#ncRetry')){
+        const rb=document.createElement('button');rb.id='ncRetry';rb.className='btn';rb.style.cssText='width:100%;margin-top:8px';
+        rb.textContent='جرّب الحفظ تاني';rb.onclick=function(){doSave()};
+        e.parentNode.insertBefore(rb,e.nextSibling);
+      }
+    };
+    const doSave=async function(){
+      e.textContent='';
+      const rb=d.querySelector('#ncRetry');if(rb)rb.remove();
+      if(!S.customers.some(function(x){return x.id===c.id}))S.customers.push(c);
+      sBtn.disabled=true;sBtn.textContent='بيتحفظ…';
+      const rr=await saveNow(c);
+      sBtn.disabled=false;sBtn.textContent='حفظ العميل';
+      if(rr.ok){finish();return}
+      const offline=(rr.net===true)||(typeof navigator!=='undefined'&&navigator.onLine===false);
+      if(offline){
+        let qok=false;
+        try{await idbPut('outbox','customers:'+c.id,{col:'customers',id:c.id,doc:c,ts:Date.now()});qok=true}catch(_e){qok=false}
+        if(qok){
+          PEND.customers=PEND.customers||{};PEND.customers[c.id]=true;
+          try{localStorage.setItem(CACHE_KEY,JSON.stringify({customers:S.customers,cheques:S.cheques,expenses:S.expenses}))}catch(_e){}
+          finish();
+          toast('النت واقف — العميل اتسجل على الجهاز وهيرتفع لوحده أول ما النت يرجع');
+          return;
+        }
+        showRetry('النت واقف ومقدرناش نسجل العميل على الجهاز كمان. البيانات اللي كتبتها لسه في الشاشة — جرّب تاني.');
+        return;
+      }
+      S.customers=S.customers.filter(function(x){return x.id!==c.id});
+      showRetry('ماحفظتش على السيرفر: '+(rr.err||'سبب غير معروف')+' — البيانات اللي كتبتها لسه في الشاشة.');
+    };
+    await doSave();
   };
 }
 
@@ -2178,7 +2222,7 @@ function showInqForm(){
     '<label class="f">طريقة الدفع</label><div class="opts"><div class="opt" data-pay="كاش">كاش</div><div class="opt" data-pay="تقسيط">تقسيط</div></div>'+
     '<label class="f">المقدم اللي تقدر عليه (اختياري)</label><input class="in sm" id="iqDown" inputmode="numeric" dir="ltr" placeholder="مثال: 100000">'+
     '<label class="f">ملاحظات (اختياري)</label><input class="in sm" id="iqNote" placeholder="أي تفاصيل تحب تقولها">'+
-    '<div class="hp"><label>Website</label><input id="iqHp" name="website" tabindex="-1" autocomplete="off"></div>'+
+    '<div class="hp" aria-hidden="true"><label>&nbsp;</label><input id="iqHp" name="kz_ref_code" tabindex="-1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-hidden="true"></div>'+
     '<div class="err" id="iqErr"></div>'+
     '<button class="btn send" id="iqGo">إرسال الاستفسار</button>'+
     '</div>'+
@@ -2214,7 +2258,37 @@ function inqWaLink(name,phone,car,bud,down){
 }
 async function waHoursLoad(){
   try{const r=await rpc('inst_public_hours',{});
-      if(r&&typeof r==='object'&&r.from!=null&&r.to!=null){WA_HOURS={from:Number(r.from),to:Number(r.to),rest:Number(r.rest||0)}}}catch(e){}
+      if(r&&typeof r==='object'){
+        if(r.from!=null&&r.to!=null)WA_HOURS={from:Number(r.from),to:Number(r.to),rest:Number(r.rest||0)};
+        const _ar=Number(r.annual_rate);
+        if(_ar>0){ANNUAL_RATE=_ar;ANN_READY=true}
+      }}catch(e){}
+}
+function inqPriceOf(b){
+  if(b==='أقل من 300 ألف')return 300000;
+  if(b==='300 - 500 ألف')return 500000;
+  if(b==='500 - 750 ألف')return 750000;
+  if(b==='أكتر من 750 ألف')return 750000;
+  return 0;
+}
+function inqOptsHtml(budget,downRaw){
+  try{
+    const price=inqPriceOf(budget);
+    const down=Math.max(0,Number(String(downRaw||'').replace(/[^\d.]/g,''))||0);
+    if(!price||down>=price)return '';
+    const rows=[];
+    [12,24,36,48,60].forEach(function(m){
+      const c={price:price,down:down,months:m,rateMode:'auto',firstDue:todayISO(),downDate:todayISO(),dueDay:1,payments:[]};
+      const r=rateInfo(c),mo=effMonthly(c);
+      if(mo>0)rows.push({m:m,mo:mo,total:Math.round(r.sale)});
+    });
+    if(!rows.length)return '';
+    return '<div class="sub" style="margin-top:16px;text-align:right">خيارات التقسيط على أساس سعر '+fmt(price)+' ج.م ومقدم '+fmt(down)+' ج.م — بنفس حساب المعرض ('+fmtPct(annualRate())+'% سنوي):</div>'+
+    '<table style="width:100%;margin-top:6px;font-size:14px;border-collapse:collapse">'+
+    '<tr style="color:var(--mut)"><th style="text-align:right;padding:4px 2px">المدة</th><th style="text-align:right;padding:4px 2px">القسط الشهري</th><th style="text-align:right;padding:4px 2px">إجمالي التقسيط</th></tr>'+
+    rows.map(function(x){return '<tr><td style="padding:5px 2px">'+x.m+' شهر</td><td style="padding:5px 2px;font-weight:800">'+fmt(x.mo)+' ج.م</td><td style="padding:5px 2px">'+fmt(x.total)+' ج.م</td></tr>'}).join('')+
+    '</table><div class="sub" style="margin-top:6px;text-align:right">الأرقام على السعر ده؛ السعر النهائي بيتحدد على العربية المتاحة.</div>';
+  }catch(e){return ''}
 }
 async function inqSend(){
   const $=id=>document.getElementById(id),E=$('iqErr'),B=$('iqGo');
@@ -2225,19 +2299,39 @@ async function inqSend(){
   if(phone.replace(/\D/g,'').length<9){E.textContent='راجع رقم الموبايل';return}
   B.disabled=true;B.textContent='بيبعت…';
   try{
-    await rpc('inst_inq_submit',{p:{name:name,phone:phone,car:car,budget:INQ.budget,pay:INQ.pay,down:down,note:note,hp:hp}});
+    const _res=await rpc('inst_inq_submit',{p:{name:name,phone:phone,car:car,budget:INQ.budget,pay:INQ.pay,down:down,note:note,hp:hp}});
+    if(_res&&_res.spam){
+      document.getElementById('app').innerHTML='<div class="inq"><div class="card"><div class="done">'+
+        '<div class="ic">📩</div><div class="h">سجلنا استفسارك للمراجعة</div>'+
+        '<div class="p">عشان نضمن إنك تلاقي رد بسرعة، ابعتلنا نفس الكلام على واتساب من الزرار ده — فريق أوتو زد هيكلمك على '+esc(phone)+'.</div>'+
+        '<a class="btn send" style="display:block;text-align:center;text-decoration:none" target="_blank" rel="noopener" href="'+esc(inqWaLink(name,phone,car,INQ.budget,down))+'">ابعت على واتساب</a>'+
+        '<div class="sub" style="margin-top:12px;line-height:1.8">أو كلمنا على 01555758081 — مواعيد العمل ('+waHoursTxt()+').</div>'+
+        '</div></div></div>';
+      window.scrollTo(0,0);
+      return;
+    }
     document.getElementById('app').innerHTML='<div class="inq"><div class="card"><div class="done">'+
       '<div class="ic">✅</div><div class="h">وصلنا استفسارك يا '+esc(name)+'</div>'+
       '<div class="p">سجّلنا اللي بتدور عليه: '+esc(car||'مش محدد')+' · ميزانية '+esc(INQ.budget||'مش محددة')+' · مقدم '+esc(down||'مش محدد')+'.</div>'+
       '<div class="p">حد من فريق أوتو زد هيكلمك على '+esc(phone)+' في أقرب وقت — وخلال ساعة في مواعيد العمل ('+waHoursTxt()+').</div>'+
       (waRestToday()?'<div class="sub" style="margin-top:8px">النهاردة يوم راحة، فالتواصل هيبقى أول يوم عمل.</div>':'')+
+      inqOptsHtml(INQ.budget,down)+
       '<a class="btn send" style="display:block;text-align:center;text-decoration:none" target="_blank" rel="noopener" href="'+esc(inqWaLink(name,phone,car,INQ.budget,down))+'">كلمنا على واتساب</a>'+
       '<div class="sub" style="margin-top:12px;line-height:1.8">الرسالة دي تأكيد استلام بس، مش حجز ولا التزام بسعر.</div>'+
       '</div></div></div>';
     window.scrollTo(0,0);
   }catch(e){
-    E.textContent=e&&e.message?e.message:'ماحصلش الإرسال، جرّب تاني';
     B.disabled=false;B.textContent='إرسال الاستفسار';
+    const _m=String((e&&e.message)||'');
+    const _net=(!e||!e.status)&&(/Failed to fetch|NetworkError|Load failed|network/i.test(_m)||(typeof navigator!=='undefined'&&navigator.onLine===false));
+    if(_net){
+      E.innerHTML='<div style="line-height:1.9">النت قطع والإرسال ماحصلش. بياناتك لسه مكتوبة زي ما هي — اتأكد من الإنترنت ودوس «جرّب الإرسال تاني».</div>';
+      const _rb=document.createElement('button');_rb.id='iqRetry';_rb.className='btn';_rb.style.cssText='width:100%;margin-top:10px';
+      _rb.textContent='جرّب الإرسال تاني';_rb.onclick=function(){if(!B.disabled){E.textContent='';inqSend()}};
+      E.appendChild(_rb);
+      return;
+    }
+    E.textContent=_m||'ماحصلش الإرسال، جرّب تاني';
   }
 }
 
@@ -2663,8 +2757,8 @@ function vAdmin(){
   '<input type="file" id="impFile" accept="application/json" hidden></div>'+
   '<div class="card"><b>حساب الفايدة الأوتوماتيك</b>'+
   '<div class="sub">كل ما المدة تزيد النسبة تزيد. النسبة = النسبة السنوية × (المدة ÷ ١٢)، والمبلغ الممول = سعر العربية − المقدم، والفايدة بتتحسب على الممول.</div>'+
-  '<div class="row" style="gap:8px;align-items:flex-end;margin-top:10px"><label class="f" style="flex:1">النسبة السنوية %<input class="in sm" id="annRate" inputmode="decimal" value="'+fmtPct(annualRate())+'"></label><button class="btn2" id="annSave" style="min-width:86px;padding:10px">حفظ</button></div>'+
-  '<div class="sub" id="annPrev" style="margin-top:8px">12 شهر = '+fmtPct(annualRate())+'% · 24 شهر = '+fmtPct(annualRate()*2)+'% · 36 شهر = '+fmtPct(annualRate()*3)+'%</div>'+
+  '<div class="row" style="gap:8px;align-items:flex-end;margin-top:10px"><label class="f" style="flex:1">النسبة السنوية %<input class="in sm" id="annRate" inputmode="decimal" '+(ANN_READY?('value="'+fmtPct(annualRate())+'"'):'placeholder="بيحمّل النسبة المحفوظة…" disabled')+'></label><button class="btn2" id="annSave" style="min-width:86px;padding:10px"'+(ANN_READY?'':' disabled')+'>حفظ</button></div>'+
+  '<div class="sub" id="annPrev" style="margin-top:8px">'+(ANN_READY?('12 شهر = '+fmtPct(annualRate())+'% · 24 شهر = '+fmtPct(annualRate()*2)+'% · 36 شهر = '+fmtPct(annualRate()*3)+'%'):'بيحمّل النسبة المحفوظة…')+'</div>'+
   '<div class="sub" style="margin-top:6px">التغيير بيسري على العملاء الجداد. العقود القديمة محفوظة بنسبتها زي ما اتحفظت.</div></div>'+
   '<div class="card"><b>الإشعارات</b><div class="sub">إشعارات واتساب للمالك بس. لو إعداد مش متسجل بنعرض القيمة الافتراضية.</div><div id="waBody"><div class="sub">بيتحمّل…</div></div></div>'+'<div class="card"><b>الفروع</b><div class="sub">'+(BRANCHES.length?BRANCHES.map(esc).join(' · '):'لسه مفيش فروع')+'</div></div>';
 }
@@ -3095,7 +3189,16 @@ function kzBindAcc(){
   $$('[data-kainv]').forEach(b=>b.onclick=()=>kzInvOpen(b.dataset.kainv));
 }
 /* ---- الموظفين والمرتبات (للأدمن فقط) ---- */
-function kzEmps(){return (KZ.data.emp||[]).map(x=>Object.assign({id:x.id,branch:x.branch},x.doc))}
+function kzEmps(){
+  const L=(KZ.data.emp||[]).map(x=>Object.assign({id:x.id,branch:x.branch},x.doc));
+  const have=L.map(function(e){return String(e.name||'').trim()});
+  (USERS||[]).forEach(function(u){
+    if(!u||u.role==='admin')return;
+    if(have.indexOf(String(u.name||'').trim())>=0)return;
+    L.push({id:'acct:'+u.id,name:u.name,phone:u.phone||'',branch:u.branch||'',job:'حساب دخول',base:0,active:u.active!==false,acct:true});
+  });
+  return L;
+}
 function kzPayMap(ym){const m={};(KZ.data.pay||[]).forEach(x=>{if(x.doc.ym===ym)m[x.doc.emp]=Object.assign({id:x.id},x.doc)});return m}
 function kzPayRow(e,pm){const p=pm[e.id]||{};const base=p.base!=null?Number(p.base):Number(e.base)||0;const b=Number(p.bonus)||0,d=Number(p.deduct)||0,a=Number(p.advance)||0;return {base:base,bonus:b,deduct:d,advance:a,net:base+b-d-a,paid:!!p.paidDate,paidDate:p.paidDate||'',note:p.note||'',has:!!pm[e.id]}}
 function vKzHr(){
@@ -3511,6 +3614,7 @@ function bind(h){
     const anI=$('#annRate'),anB=$('#annSave'),anP=$('#annPrev');
     if(anI)anI.oninput=function(){const v=toNum(anI.value);if(anP&&v>0)anP.textContent='12 شهر = '+fmtPct(v)+'% · 24 شهر = '+fmtPct(v*2)+'% · 36 شهر = '+fmtPct(v*3)+'%'};
     if(anB)anB.onclick=async function(){
+      if(!ANN_READY){toast('استنى لحد ما النسبة المحفوظة تتحمل');return}
       const v=toNum(anI.value);
       if(!(v>0&&v<=200)){toast('اكتب نسبة سنوية صح (أكبر من صفر)');return}
       anB.disabled=true;anB.textContent='بيتحفظ…';
