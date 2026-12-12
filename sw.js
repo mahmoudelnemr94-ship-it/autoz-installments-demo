@@ -1,6 +1,6 @@
 /* Service Worker — أوتو زد للأقساط
    بيخلي التطبيق يفتح من غير نت، والبيانات نفسها بتتخزن في IndexedDB جوه الصفحة. */
-const VER = 'kz29-1';
+const VER = 'kz29-2';
 const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', function (e) {
@@ -39,8 +39,16 @@ self.addEventListener('fetch', function (e) {
     // الصفحة: شبكة الأول، ولو مفيش نت نرجّع النسخة المتخزنة
     e.respondWith(
       fetch(req).then(function (res) {
-        const copy = res.clone();
-        caches.open(VER).then(function (c) { c.put('./index.html', copy); });
+        /* بنحفظ الصفحة بس لو نزلت كاملة — صفحة ناقصة في الكاش = شاشة فاضية */
+        try {
+          if (res && res.ok) {
+            res.clone().text().then(function (txt) {
+              if (txt && /<\/html>\s*$/i.test(txt)) {
+                caches.open(VER).then(function (c) { c.put('./index.html', new Response(txt, { status: 200, headers: res.headers })); });
+              }
+            }).catch(function () {});
+          }
+        } catch (err) {}
         return res;
       }).catch(function () {
         return caches.match('./index.html').then(function (hit) {
