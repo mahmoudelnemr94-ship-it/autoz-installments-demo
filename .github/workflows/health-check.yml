@@ -1,0 +1,37 @@
+name: health-check
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+concurrency:
+  group: health-check
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: check supabase (read only)
+        id: chk
+        run: |
+          URL="https://dyhccamltemhmfsedgnd.supabase.co/rest/v1/rpc/inst_health_check"
+          KEY="sb_publishable_tK91c67xxA02UcT0lFSidA_ftnn9Yd3"
+          ok=0
+          for i in 1 2 3; do
+            code=$(curl -s -o /tmp/out.json -w '%{http_code}' -m 25 -X POST "$URL" -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d '{}' || echo 000)
+            echo "attempt $i: http=$code body=$(cat /tmp/out.json 2>/dev/null)"
+            if [ "$code" = "200" ] && python3 -c "import json,sys;d=json.load(open('/tmp/out.json'));sys.exit(0 if d.get('ok') and int(d.get('customers',0))>=1 and int(d.get('users',0))>=1 else 1)"; then
+              ok=1; break
+            fi
+            if [ "$i" -lt 3 ]; then sleep 120; fi
+          done
+          echo "ok=$ok" >> "$GITHUB_OUTPUT"
+      - name: whatsapp alert (two strikes)
+        if: steps.chk.outputs.ok != '1'
+        env:
+          CB_KEY: ${{ secrets.CALLMEBOT_APIKEY }}
+        run: |
+          MSG="⚠️ أوتو زد: فحص الداتابيز فشل 3 مرات ورا بعض. المشروع ممكن يكون متوقف — افتح لوحة Supabase واعمل Resume."
+          if [ -n "$CB_KEY" ]; then
+            curl -s -m 25 "https://api.callmebot.com/whatsapp.php" --get --data-urlencode "phone=201555758081" --data-urlencode "text=$MSG" --data-urlencode "apikey=$CB_KEY" > /dev/null || true
+          fi
+          echo "::error::فحص الداتابيز فشل"; exit 1

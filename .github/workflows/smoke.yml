@@ -1,0 +1,44 @@
+name: smoke-after-deploy
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - name: wait for pages
+        run: sleep 60
+      - name: live page check
+        run: |
+          set -e
+          html=$(curl -s -m 30 -L "https://mahmoudelnemr94-ship-it.github.io/autoz-installments-demo/?cb=$RANDOM")
+          echo "$html" | grep -q 'dyhccamltemhmfsedgnd.supabase.co' || { echo "::error::الصفحة المنشورة مش بتشاور على المشروع الصح"; exit 1; }
+          echo "$html" | grep -q 'sb_publishable_tK91c67xxA02UcT0lFSidA_ftnn9Yd3' || { echo "::error::المفتاح المنشور غلط"; exit 1; }
+          echo "page ok"
+      - name: read data (inst_health_check)
+        run: |
+          set -e
+          URL="https://dyhccamltemhmfsedgnd.supabase.co/rest/v1/rpc/inst_health_check"
+          KEY="sb_publishable_tK91c67xxA02UcT0lFSidA_ftnn9Yd3"
+          code=$(curl -s -o /tmp/h.json -w '%{http_code}' -m 25 -X POST "$URL" -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d '{}')
+          echo "http=$code body=$(cat /tmp/h.json)"
+          [ "$code" = "200" ] || { echo "::error::قراءة الداتا فشلت"; exit 1; }
+          python3 -c "import json,sys;d=json.load(open('/tmp/h.json'));sys.exit(0 if d.get('ok') and int(d.get('customers',0))>=1 and int(d.get('users',0))>=1 else 1)" || { echo "::error::الداتا مش زي المتوقع"; exit 1; }
+      - name: login + read (needs SMOKE_EMAIL / SMOKE_PASS secrets)
+        if: ${{ secrets.SMOKE_EMAIL != '' && secrets.SMOKE_PASS != '' }}
+        env:
+          SMOKE_EMAIL: ${{ secrets.SMOKE_EMAIL }}
+          SMOKE_PASS: ${{ secrets.SMOKE_PASS }}
+        run: |
+          set -e
+          BASE="https://dyhccamltemhmfsedgnd.supabase.co"
+          KEY="sb_publishable_tK91c67xxA02UcT0lFSidA_ftnn9Yd3"
+          login=$(curl -s -m 25 -X POST "$BASE/rest/v1/rpc/inst_login" -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d "{\"p_email\":\"$SMOKE_EMAIL\",\"p_password\":\"$SMOKE_PASS\",\"p_dev\":\"github-smoke\"}")
+          echo "$login" | grep -q '"token"' || { echo "::error::تسجيل الدخول فشل: $login"; exit 1; }
+          tok=$(python3 -c "import json,sys;print(json.loads(sys.stdin.read())['token'])" <<< "$login")
+          load=$(curl -s -m 25 -X POST "$BASE/rest/v1/rpc/inst_load" -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d "{\"p_token\":\"$tok\"}")
+          echo "load=$(echo "$load" | head -c 200)"
+          echo "$load" | grep -q '"customers"' || { echo "::error::قراءة العملاء فشلت"; exit 1; }
+          curl -s -m 20 -X POST "$BASE/rest/v1/rpc/inst_logout" -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d "{\"p_token\":\"$tok\"}" > /dev/null || true
+          echo "smoke ok"

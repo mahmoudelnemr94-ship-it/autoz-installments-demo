@@ -1,0 +1,19 @@
+name: build-guard
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: verify supabase target and build markers
+        run: |
+          set -e
+          test -f index.html
+          grep -q 'dyhccamltemhmfsedgnd.supabase.co' index.html || { echo "::error::الـURL مش بتاع مشروع المعرض"; exit 1; }
+          grep -q 'sb_publishable_tK91c67xxA02UcT0lFSidA_ftnn9Yd3' index.html || { echo "::error::المفتاح مش بتاع مشروع المعرض"; exit 1; }
+          if grep -q 'zkciywrijynuowfwymcn' index.html; then echo "::error::الملف بيشاور على المشروع القديم"; exit 1; fi
+          grep -q 'inst_customers\|inst_load' index.html || { echo "::error::الملف مش فيه كود التطبيق"; exit 1; }
+          echo "build ok"
