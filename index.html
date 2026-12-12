@@ -1284,7 +1284,7 @@ function vHome(){
   <div class="foot">كل الأرقام محسوبة من جداول الأقساط والدفعات المسجلة.</div>`;
 }
 let remDays=3;
-function lateReminders(){
+function lateReminders(){const t=todayISO();
  const L=all().filter(x=>x.i.overdue>0).sort((a,b)=>b.i.daysLate-a.i.daysLate);
  return `<h2 id="lateTitle">المتأخرين (${L.length})</h2><p class="sub">متابعة يدوية. علامة بعتّ مش إثبات إرسال أو سداد.</p>${L.map(({c,i})=>{const ld=i.items.find(x=>x.rem>0).date;const k='rl|'+c.id+'|'+ld;const _dv=c.rl&&c.rl[ld];const done=(_dv&&typeof _dv==='object')?_dv.at:_dv;const dAt=done;return `<div class="item"><div class="nm">${esc(cname(c))}${c.blocked?' <span class="badge b-bad">محظور</span>':''}</div><div class="veh">${esc(c.branch)} · متأخر ${i.daysLate} يوم</div>${c.note?`<div class="sub" style="color:var(--warn)">${esc(c.note)}</div>`:''}<b class="neg">${fmt(i.overdue)} ج.م</b><div class="row" style="margin-top:10px;flex-wrap:wrap"><a class="btn2" style="color:inherit;text-decoration:none" href="${dAt===todayISO()?'#':waRemind(c,i)}" target="_blank" rel="noopener">تذكير واتساب</a><button class="btn2" data-sent="${esc(k)}">${done?'بعتّ ✔':'بعتّ'}</button><a href="#/customer/${c.id}" class="sub">ملف العميل</a></div></div>`}).join('')||'<div class="empty">مفيش متأخرين</div>'}`;
 }
