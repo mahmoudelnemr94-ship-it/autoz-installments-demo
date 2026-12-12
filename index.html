@@ -399,10 +399,27 @@ function syncChip(){
   el.textContent='متزامن ✓';
   el.title=LASTSYNC?('آخر مزامنة: '+new Date(LASTSYNC).toLocaleString('ar-EG')):'';
 }
+const BUILD='2026-12-12 18:05';
 function registerSW(){
   if(!('serviceWorker' in navigator))return;
   if(String(SUPA.url).indexOf('demo-mode')>=0)return;
-  try{navigator.serviceWorker.register('sw.js').catch(function(){})}catch(e){}
+  try{
+    navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(function(reg){
+      try{reg.update()}catch(e){}
+      reg.addEventListener('updatefound',function(){
+        const nw=reg.installing;
+        if(!nw)return;
+        nw.addEventListener('statechange',function(){
+          if(nw.state==='activated'){
+            try{if(!sessionStorage.getItem('kzReloaded')){sessionStorage.setItem('kzReloaded','1');location.reload()}}catch(e){}
+          }
+        });
+      });
+    }).catch(function(){});
+    navigator.serviceWorker.addEventListener('controllerchange',function(){
+      try{if(!sessionStorage.getItem('kzReloaded')){sessionStorage.setItem('kzReloaded','1');location.reload()}}catch(e){}
+    });
+  }catch(e){}
 }
 
 function setNet(ok,detail){
@@ -3701,6 +3718,7 @@ function render(){
   else if(h.startsWith('#/admin')){k='admin';html=vAdmin()}
   else html=vHome();
   app.innerHTML=html;updateMeChip();applyPerms();
+  try{app.insertAdjacentHTML('beforeend','<div style="text-align:center;font-size:11px;color:var(--mut);padding:14px 0 80px;opacity:.75">إصدار '+BUILD+'</div>')}catch(e){}
   document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.k===k));
   document.getElementById('backBtn').style.display=(h.startsWith('#/customer/')||h.startsWith('#/report')||/^#\/khaled\/\w/.test(h))?'':'none';
   bind(h);
