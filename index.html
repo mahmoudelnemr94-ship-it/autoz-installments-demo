@@ -399,7 +399,7 @@ function syncChip(){
   el.textContent='متزامن ✓';
   el.title=LASTSYNC?('آخر مزامنة: '+new Date(LASTSYNC).toLocaleString('ar-EG')):'';
 }
-const BUILD='2026-12-12 18:05';
+const BUILD='2026-12-12 18:10';
 function registerSW(){
   if(!('serviceWorker' in navigator))return;
   if(String(SUPA.url).indexOf('demo-mode')>=0)return;

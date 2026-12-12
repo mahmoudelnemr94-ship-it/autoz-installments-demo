@@ -1,5 +1,5 @@
 /* Service Worker — أوتو زد للأقساط */
-const VER = 'kz30-1';
+const VER = 'kz30-2';
 const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(VER).then(function (c) {
