@@ -35,3 +35,29 @@ jobs:
             curl -s -m 25 "https://api.callmebot.com/whatsapp.php" --get --data-urlencode "phone=201555758081" --data-urlencode "text=$MSG" --data-urlencode "apikey=$CB_KEY" > /dev/null || true
           fi
           echo "::error::فحص الداتابيز فشل"; exit 1
+      - name: branch audit (read only)
+        if: steps.chk.outputs.ok == '1'
+        env:
+          CB_KEY: ${{ secrets.CALLMEBOT_APIKEY }}
+        run: |
+          python3 - <<'PY' > /tmp/branch_msg.txt
+          import json
+          d = json.load(open('/tmp/out.json'))
+          bc = int(d.get('bad_branch_customers') or 0)
+          bu = int(d.get('bad_branch_users') or 0)
+          if bc + bu == 0:
+              raise SystemExit
+          lines = ['⚠️ أوتو زد: ' + str(bc + bu) + ' سجل فرعه مش من الفرعين (العاشر من رمضان / ديرب نجم):']
+          for it in (d.get('branch_issues') or [])[:10]:
+              lines.append('- ' + str(it.get('kind', '')) + ' ' + str(it.get('name', '')) + ' ← ' + str(it.get('branch', '')))
+          print('\n'.join(lines))
+          PY
+          MSG="$(cat /tmp/branch_msg.txt)"
+          if [ -n "$MSG" ]; then
+            echo "$MSG"
+            echo "::warning::فرع غلط في البيانات"
+            if [ -n "$CB_KEY" ]; then
+              curl -s -m 25 "https://api.callmebot.com/whatsapp.php" --get --data-urlencode "phone=201555758081" --data-urlencode "text=$MSG" --data-urlencode "apikey=$CB_KEY" > /dev/null || true
+            fi
+          fi
+
