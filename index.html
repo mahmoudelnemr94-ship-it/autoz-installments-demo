@@ -2165,6 +2165,7 @@ function showInqForm(){
   const nb=document.getElementById('backBtn');if(nb)nb.style.display='none';
   document.querySelectorAll('nav a').forEach(a=>a.classList.remove('on'));
   INQ={budget:'',pay:''};
+  try{waHoursLoad()}catch(e){}
   el.innerHTML='<div class="inq">'+
     '<div class="top"><div class="b">أوتو زد لتجارة السيارات</div>'+
     '<div class="s">اكتب بياناتك واللي بتدور عليه، وهنكلمك في أقرب وقت.</div></div>'+
@@ -2191,6 +2192,29 @@ function showInqForm(){
   if(bk)bk.onclick=function(ev){ev.preventDefault();location.hash='#/'};
   window.scrollTo(0,0);
 }
+/* مواعيد العمل وأيام الراحة: بتتظبط من تاب الإشعارات عند المالك، والصفحة العامة بتقراها من غير تسجيل دخول */
+let WA_HOURS={from:10,to:24,rest:0};
+const WA_SHOWROOM='201555758081';
+function waHourTxt(h){
+  h=Number(h);if(!isFinite(h))h=0;
+  if(h===24||h===0)return '12 م';
+  if(h===12)return '12 م';
+  return h<12?(h+' ص'):((h-12)+' م');
+}
+function waHoursTxt(){return waHourTxt(WA_HOURS.from)+' – '+waHourTxt(WA_HOURS.to)}
+function waRestToday(){return ((Number(WA_HOURS.rest)||0)&(1<<new Date().getDay()))?true:false}
+function inqWaLink(name,phone,car,bud,down){
+  let m='السلام عليكم، أنا '+name+' — بعتّ استفسار من الموقع.';
+  if(car)m+='\nالعربية اللي بدور عليها: '+car+'.';
+  if(bud)m+='\nالميزانية: '+bud+'.';
+  if(down)m+='\nالمقدم: '+down+'.';
+  m+='\nرقمي: '+phone;
+  return 'https://wa.me/'+WA_SHOWROOM+'?text='+encodeURIComponent(m);
+}
+async function waHoursLoad(){
+  try{const r=await rpc('inst_public_hours',{});
+      if(r&&typeof r==='object'&&r.from!=null&&r.to!=null){WA_HOURS={from:Number(r.from),to:Number(r.to),rest:Number(r.rest||0)}}}catch(e){}
+}
 async function inqSend(){
   const $=id=>document.getElementById(id),E=$('iqErr'),B=$('iqGo');
   const name=($('iqName').value||'').trim(),phone=($('iqPhone').value||'').trim(),car=($('iqCar').value||'').trim();
@@ -2202,9 +2226,12 @@ async function inqSend(){
   try{
     await rpc('inst_inq_submit',{p:{name:name,phone:phone,car:car,budget:INQ.budget,pay:INQ.pay,down:down,note:note,hp:hp}});
     document.getElementById('app').innerHTML='<div class="inq"><div class="card"><div class="done">'+
-      '<div class="ic">✅</div><div class="h">وصلنا استفسارك</div>'+
-      '<div class="p">شكراً يا '+esc(name)+'، هنكلمك على '+esc(phone)+' في أقرب وقت.</div>'+
-      '<div class="p">لو حابب تستعجل، كلمنا على نفس الرقم اللي هيتصل بيك منه.</div>'+
+      '<div class="ic">✅</div><div class="h">وصلنا استفسارك يا '+esc(name)+'</div>'+
+      '<div class="p">سجّلنا اللي بتدور عليه: '+esc(car||'مش محدد')+' · ميزانية '+esc(INQ.budget||'مش محددة')+' · مقدم '+esc(down||'مش محدد')+'.</div>'+
+      '<div class="p">حد من فريق أوتو زد هيكلمك على '+esc(phone)+' في أقرب وقت — وخلال ساعة في مواعيد العمل ('+waHoursTxt()+').</div>'+
+      (waRestToday()?'<div class="sub" style="margin-top:8px">النهاردة يوم راحة، فالتواصل هيبقى أول يوم عمل.</div>':'')+
+      '<a class="btn send" style="display:block;text-align:center;text-decoration:none" target="_blank" rel="noopener" href="'+esc(inqWaLink(name,phone,car,INQ.budget,down))+'">كلمنا على واتساب</a>'+
+      '<div class="sub" style="margin-top:12px;line-height:1.8">الرسالة دي تأكيد استلام بس، مش حجز ولا التزام بسعر.</div>'+
       '</div></div></div>';
     window.scrollTo(0,0);
   }catch(e){
@@ -2573,13 +2600,18 @@ function xlAutoWeekly(){
 
 async function waCfgLoad(){
   const box=document.getElementById('waBody');if(!box)return;
-  let c={enabled:true,big_amount:5000,digest_min:15,include_login:true};
+  let c={enabled:true,big_amount:5000,digest_min:15,include_login:true,work_from:10,work_to:24,rest_days:0};
   try{const r=await rpc('inst_wa_cfg_get',{p_token:TOKEN});if(r&&typeof r==='object')c=Object.assign(c,r)}catch(e){}
   const num=function(v,d){const n=Number(v);return (isFinite(n)&&n>0)?n:d};
+  const hr=function(v,d){const n=Number(v);return (isFinite(n)&&n>=0&&n<=127)?n:d};
   box.innerHTML=
     '<label class="row" style="gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="waEn" style="width:20px;height:20px"'+(c.enabled!==false?' checked':'')+'><span>إشعارات واتساب شغالة</span></label>'+
     '<div class="row" style="gap:8px;align-items:flex-end;margin-top:10px"><label class="f" style="flex:1">حد المبلغ الكبير (ج.م)<input class="in sm" id="waBig" inputmode="numeric" value="'+num(c.big_amount,5000)+'"></label><button class="btn2" id="waBigSave" style="min-width:86px;padding:10px">حفظ</button></div>'+
     '<div class="row" style="gap:8px;align-items:flex-end;margin-top:10px"><label class="f" style="flex:1">ملخص كل كام دقيقة<input class="in sm" id="waDig" inputmode="numeric" value="'+num(c.digest_min,15)+'"></label><button class="btn2" id="waDigSave" style="min-width:86px;padding:10px">حفظ</button></div>'+
+    '<div class="row" style="gap:8px;align-items:flex-end;margin-top:10px"><label class="f" style="flex:1">مواعيد العمل — من ساعة<input class="in sm" id="waHFrom" inputmode="numeric" value="'+hr(c.work_from,10)+'"></label><label class="f" style="flex:1">لـ ساعة<input class="in sm" id="waHTo" inputmode="numeric" value="'+hr(c.work_to,24)+'"></label><button class="btn2" id="waHSave" style="min-width:86px;padding:10px">حفظ</button></div>'+
+    '<div class="sub" style="margin-top:6px">المواعيد دي بتظهر للعميل في شاشة تأكيد الاستفسار (24 = 12 بالليل)</div>'+
+    '<div class="f" style="margin-top:12px">أيام الراحة</div>'+
+    '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">'+['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'].map(function(dn,ix){return '<label class="row" style="gap:5px;align-items:center;flex:0 0 auto;padding:6px 8px;border:1px solid var(--line);border-radius:10px"><input type="checkbox" class="waRest" data-bit="'+(1<<ix)+'" style="width:18px;height:18px"'+((hr(c.rest_days,0)&(1<<ix))?' checked':'')+'><span>'+dn+'</span></label>'}).join('')+'<button class="btn2" id="waRestSave" style="padding:10px">حفظ</button></div>'+
     '<label class="row" style="gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="waLogin" style="width:20px;height:20px"'+(c.include_login!==false?' checked':'')+'><span>إشعار عند تسجيل الدخول</span></label>'+
     '<div class="sub" id="waMsg" style="margin-top:8px;min-height:18px"></div>';
   const say=function(t,ok){if(typeof toast==='function')toast(t);const m=document.getElementById('waMsg');if(!m)return;m.textContent=t;m.style.color=ok?'var(--ok)':'var(--bad)'};
@@ -2590,6 +2622,19 @@ async function waCfgLoad(){
   if(bgs)bgs.onclick=function(){const v=Number(bg.value);if(!(v>0)){say('اكتب مبلغ صح',false);return}save('wa_big_amount',v)};
   const dg=document.getElementById('waDig'),dgs=document.getElementById('waDigSave');
   if(dgs)dgs.onclick=function(){const v=Number(dg.value);if(!(v>=1&&v<=1440)){say('من دقيقة لـ 1440 دقيقة',false);return}save('wa_digest_min',v)};
+  const hf=document.getElementById('waHFrom'),ht=document.getElementById('waHTo'),hsv=document.getElementById('waHSave');
+  if(hsv)hsv.onclick=async function(){
+    const a=Number(hf.value),b=Number(ht.value);
+    if(!(a>=0&&a<=24&&b>=0&&b<=24)){say('الساعة من 0 لـ 24',false);return}
+    if(a===b){say('المواعيد متساوية — ظبطها',false);return}
+    try{await rpc('inst_wa_cfg_set',{p_token:TOKEN,p_key:'wa_work_from',p_value:a});
+        await rpc('inst_wa_cfg_set',{p_token:TOKEN,p_key:'wa_work_to',p_value:b});
+        WA_HOURS={from:a,to:b,rest:WA_HOURS.rest};say('اتحفظ ✔',true)}catch(e){say('ماحفظتش: '+(e&&e.message?e.message:e),false)}};
+  const rs=document.getElementById('waRestSave');
+  if(rs)rs.onclick=async function(){
+    let m=0;document.querySelectorAll('.waRest').forEach(function(x){if(x.checked)m+=(Number(x.getAttribute('data-bit'))||0)});
+    try{await rpc('inst_wa_cfg_set',{p_token:TOKEN,p_key:'wa_rest_days',p_value:m});
+        WA_HOURS={from:WA_HOURS.from,to:WA_HOURS.to,rest:m};say('اتحفظ ✔',true)}catch(e){say('ماحفظتش: '+(e&&e.message?e.message:e),false)}};
 }
 function vAdmin(){
   if(!isAdmin())return '<div class="empty">الشاشة دي للمالك بس</div>';
