@@ -172,7 +172,6 @@ const normQ=s=>String(s??'').replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexO
 const hit=c=>{const w=normQ(q).split(' ');const hay=normQ([c.name,c.vehicle.model,c.phone,c.guarantor,c.vin,c.engine,c.plate,c.fileNo,c.pageNo].join(' '));return w.every(t=>hay.includes(t))};
 const toNum=s=>{const m={'٠':0,'١':1,'٢':2,'٣':3,'٤':4,'٥':5,'٦':6,'٧':7,'٨':8,'٩':9};return Number(String(s).replace(/[٠-٩]/g,c=>m[c]).replace(/[,٬\s]/g,'').replace('٫','.'))};
 const waNum=p=>{p=String(p).replace(/\D/g,'');return p.startsWith('0')?'2'+p:p};
-const waRemind=(c,i)=>'https://wa.me/'+waNum(c.phone)+'?text='+encodeURIComponent('السلام عليكم يا '+c.name+'، تذكير ودي: عليك '+i.lateCount+' '+(i.lateCount>2?'أقساط':(i.lateCount==2?'قسطين':'قسط'))+' متأخرة بإجمالي '+fmt(i.overdue)+' جنيه على '+c.vehicle.model+'. ياريت نتواصل لتسوية الدفعة. شكرًا.');
 const nid=()=>'x'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 
 /* ---------- sample data ---------- */
@@ -1287,10 +1286,38 @@ function vHome(){
 let remDays=3;
 function lateReminders(){
  const L=all().filter(x=>x.i.overdue>0).sort((a,b)=>b.i.daysLate-a.i.daysLate);
- return `<h2 id="lateTitle">المتأخرين (${L.length})</h2><p class="sub">متابعة يدوية. علامة بعتّ مش إثبات إرسال أو سداد.</p>${L.map(({c,i})=>{const ld=i.items.find(x=>x.rem>0).date;const k='rl|'+c.id+'|'+ld;const done=c.rl&&c.rl[ld];return `<div class="item"><div class="nm">${esc(cname(c))}${c.blocked?' <span class="badge b-bad">محظور</span>':''}</div><div class="veh">${esc(c.branch)} · متأخر ${i.daysLate} يوم</div>${c.note?`<div class="sub" style="color:var(--warn)">${esc(c.note)}</div>`:''}<b class="neg">${fmt(i.overdue)} ج.م</b><div class="row" style="margin-top:10px;flex-wrap:wrap"><a class="btn2" style="color:inherit;text-decoration:none" href="${waRemind(c,i)}" target="_blank" rel="noopener">تذكير واتساب</a><button class="btn2" data-sent="${esc(k)}">${done?'بعتّ ✔':'بعتّ'}</button><a href="#/customer/${c.id}" class="sub">ملف العميل</a></div></div>`}).join('')||'<div class="empty">مفيش متأخرين</div>'}`;
+ return `<h2 id="lateTitle">المتأخرين (${L.length})</h2><p class="sub">متابعة يدوية. علامة بعتّ مش إثبات إرسال أو سداد.</p>${L.map(({c,i})=>{const ld=i.items.find(x=>x.rem>0).date;const k='rl|'+c.id+'|'+ld;const _dv=c.rl&&c.rl[ld];const done=(_dv&&typeof _dv==='object')?_dv.at:_dv;const dAt=done;return `<div class="item"><div class="nm">${esc(cname(c))}${c.blocked?' <span class="badge b-bad">محظور</span>':''}</div><div class="veh">${esc(c.branch)} · متأخر ${i.daysLate} يوم</div>${c.note?`<div class="sub" style="color:var(--warn)">${esc(c.note)}</div>`:''}<b class="neg">${fmt(i.overdue)} ج.م</b><div class="row" style="margin-top:10px;flex-wrap:wrap"><a class="btn2" style="color:inherit;text-decoration:none" href="${dAt===t?'#':waRemind(c,i)}" target="_blank" rel="noopener">تذكير واتساب</a><button class="btn2" data-sent="${esc(k)}">${done?'بعتّ ✔':'بعتّ'}</button><a href="#/customer/${c.id}" class="sub">ملف العميل</a></div></div>`}).join('')||'<div class="empty">مفيش متأخرين</div>'}`;
 }
 
-const waDue=(c,it)=>'https://wa.me/'+waNum(c.phone)+'?text='+encodeURIComponent('السلام عليكم يا '+c.name+'، تذكير ودي من معرض أوتو زد: قسط '+c.vehicle.model+' بقيمة '+fmt(it.rem)+' جنيه ميعاده '+fmtD(it.date)+'. ياريت تيجي المعرض ('+c.branch+') وتسدده. شكرًا لتعاملك معانا.');
+const WA_BEFORE=(c,it)=>{var dd=daysBetween(todayISO(),it.date);var when=dd<=0?'النهارده':(dd===1?'بكرة':'فاضل '+dd+' أيام');return 'أهلاً يا '+cname(c)+'، معاك أوتو زد للسيارات. '+when+' على قسط '+((c.vehicle&&c.vehicle.model)||'العربية')+' — '+fmt(it.rem)+' ج.م، ميعاده '+fmtD(it.date)+'. لو حابب تظبط الميعاد أو محتاج أي حاجة، كلمنا في أي وقت. شكراً.'};
+const WA_LATE=(c,i)=>{var it=(i.items||[]).find(function(x){return x.rem>0})||{};return 'أهلاً يا '+cname(c)+'، معاك أوتو زد للسيارات. قسط '+((c.vehicle&&c.vehicle.model)||'العربية')+' — '+fmt(it.rem)+' ج.م، اللي كان ميعاده '+fmtD(it.date)+'، لسه مستحق وفات عليه '+i.daysLate+' يوم. لو فيه ظرف، كلمنا ونظبطها مع بعض. شكراً.'};
+const waLink=(c,txt)=>'https://wa.me/'+waNum(c.phone)+'?text='+encodeURIComponent(txt);
+const waDue=(c,it)=>waLink(c,WA_BEFORE(c,it));
+const waRemind=(c,i)=>waLink(c,WA_LATE(c,i));
+function waQueue(kind){
+  const t=todayISO();let list=[];
+  if(kind==='late'){
+    all().filter(x=>x.i.overdue>0).sort((a,b)=>b.i.daysLate-a.i.daysLate).forEach(function(x){
+      const it=x.i.items.find(y=>y.rem>0)||{};const raw=x.c.rl&&x.c.rl[it.date];const at=(raw&&typeof raw==='object')?raw.at:raw;
+      if(at===t)return;list.push({c:x.c,it:it,kind:'late'});});
+  }else{
+    const lim=iso(new Date(parse(t).getTime()+remDays*864e5));
+    S.customers.forEach(function(c){const i=info(c);if(i.status==='done')return;const it=i.items.find(x=>x.rem>0&&x.date>=t&&x.date<=lim);if(!it)return;
+      const raw=c.rm&&c.rm[it.date];const at=(raw&&typeof raw==='object')?raw.at:raw;if(at===t)return;list.push({c:c,it:it,kind:'before'});});
+  }
+  if(!list.length){toast('مفيش حد مستني رسالة النهارده');return}
+  let idx=0;
+  const dlg=modal('<h3>إرسال متتابع</h3><div class="sub" id="wqSub"></div><div id="wqBody" style="margin-top:10px"></div>');
+  function draw(){const x=list[idx];const txt=x.kind==='late'?WA_LATE(x.c,x.i||info(x.c)):WA_BEFORE(x.c,x.it);
+    dlg.querySelector('#wqSub').textContent=(idx+1)+' من '+list.length;
+    dlg.querySelector('#wqBody').innerHTML='<div class="nm">'+esc(cname(x.c))+'</div><div class="veh">'+esc(x.c.phone||'')+' · '+esc((x.c.vehicle&&x.c.vehicle.model)||'')+'</div><div class="sub" style="margin-top:8px;white-space:pre-wrap">'+esc(txt)+'</div><div class="row" style="gap:8px;margin-top:12px"><button class="btn" id="wqOpen" style="flex:2">افتح واتساب</button><button class="btn2" id="wqSkip" style="flex:1">تخطي</button></div>';
+    dlg.querySelector('#wqOpen').onclick=function(){window.open(waLink(x.c,txt),'_blank');
+      const box=x.kind==='late'?(x.c.rl=x.c.rl||{}):(x.c.rm=x.c.rm||{});
+      box[x.it.date]={at:todayISO(),kind:x.kind,by:(ME&&ME.name)||''};save();
+      idx++;if(idx>=list.length){dlg.remove();const y=window.scrollY;render();window.scrollTo(0,y);toast('خلصت القايمة')}else draw();};
+    dlg.querySelector('#wqSkip').onclick=function(){idx++;if(idx>=list.length){dlg.remove()}else draw()};}
+  draw();
+}
 function vRem(){
   const t=todayISO(),lim=iso(new Date(parse(t).getTime()+remDays*864e5));
   const L=[];S.customers.forEach(c=>{const i=info(c);if(i.status==='done')return;const it=i.items.find(x=>x.rem>0&&x.date>=t&&x.date<=lim);if(it)L.push({c,it})});
@@ -1300,8 +1327,8 @@ function vRem(){
   <div class="sub" style="margin:0 2px 10px;color:var(--warn)">الإرسال يدوي: الزرار بيفتح واتساب برسالة جاهزة وانت اللي بتضغط إرسال. علامة بعت بتتسجل بإيدك وبيشوفها كل الموظفين.</div>
   <div class="row"><h2>العملاء المطلوب تذكيرهم</h2><span class="sub">اتبعت ${sent} من ${L.length}</span></div>
   ${L.length?'':remEmptyHtml()}
-  ${L.length?L.map(({c,it})=>{const k='rm|'+c.id+'|'+it.date,done=c.rm&&c.rm[it.date],dd=daysBetween(t,it.date);return `<div class="item" style="cursor:default"><div class="row"><div><div class="nm">${esc(cname(c))}${c.blocked?' <span class="badge b-bad">محظور</span>':''}</div><div class="veh">${esc(c.vehicle.model)} · ${esc(c.branch)}</div>${c.note?`<div class="sub" style="color:var(--warn)">${esc(c.note)}</div>`:''}</div><div style="text-align:left"><div class="nm">${fmt(it.rem)}</div><div class="sub">${dd===0?'النهارده':(dd===1?'بكرة':'بعد '+dd+' أيام')} · ${fmtDS(it.date)}</div></div></div>
-  <div class="row" style="margin-top:10px;gap:8px"><a class="btn" target="_blank" rel="noopener" href="${waDue(c,it)}" style="flex:1;text-align:center;text-decoration:none">ابعت على واتساب</a><button class="btn2" data-sent="${esc(k)}" style="${done?'color:var(--ok);border-color:var(--ok)':''}">${done?'بعتّ ✔ '+fmtDS(done):'بعتّ'}</button></div></div>`}).join(''):'<div class="empty">مفيش أقساط ميعادها في الفترة دي</div>'}
+  ${L.length?L.map(({c,it})=>{const k='rm|'+c.id+'|'+it.date,_dv=c.rm&&c.rm[it.date],done=(_dv&&typeof _dv==='object')?_dv.at:_dv,dAt=done,dd=daysBetween(t,it.date);return `<div class="item" style="cursor:default"><div class="row"><div><div class="nm">${esc(cname(c))}${c.blocked?' <span class="badge b-bad">محظور</span>':''}</div><div class="veh">${esc(c.vehicle.model)} · ${esc(c.branch)}</div>${c.note?`<div class="sub" style="color:var(--warn)">${esc(c.note)}</div>`:''}</div><div style="text-align:left"><div class="nm">${fmt(it.rem)}</div><div class="sub">${dd===0?'النهارده':(dd===1?'بكرة':'بعد '+dd+' أيام')} · ${fmtDS(it.date)}</div></div></div>
+  <div class="row" style="margin-top:10px;gap:8px"><a class="btn" target="_blank" rel="noopener" href="${dAt===t?'#':waDue(c,it)}" style="flex:1;text-align:center;text-decoration:none">ابعت على واتساب</a><button class="btn2" data-sent="${esc(k)}" style="${done?'color:var(--ok);border-color:var(--ok)':''}">${done?'بعتّ ✔ '+fmtDS(done):'بعتّ'}</button></div></div>`}).join(''):'<div class="empty">مفيش أقساط ميعادها في الفترة دي</div>'}
   <div class="foot">بيظهر هنا اللي عليه قسط لسه ما اتسددش ومعاده من النهارده لحد ${remDays} أيام.</div>${lateReminders()}`;
 }
 const chequeStates={pending:'قيد التحصيل',collected:'اتحصّل',bounced:'مرتجع'};
@@ -3328,9 +3355,9 @@ function bind(h){
     $$('[data-cf]').forEach(b=>b.onclick=()=>{chequeFilter=b.dataset.cf;render()});
     $$('[data-cs]').forEach(b=>b.onchange=()=>{const c=S.cheques.find(c=>c.id===b.dataset.cs);if(c&&chequeStates[b.value]){c.status=b.value;save();render()}});
   }else if(h.startsWith('#/reminders')){
-    $$('[data-rd]').forEach(b=>b.onclick=()=>{remDays=Number(b.dataset.rd);render()});
+    $$('[data-rd]').forEach(b=>b.onclick=()=>{remDays=Number(b.dataset.rd);render()});var _hd=document.querySelector('#app h2');if(_hd&&!document.getElementById('waAll')){_hd.insertAdjacentHTML('beforebegin','<div class="row" style="gap:8px;margin:0 0 10px"><button class="btn2" id="waAll">ابعت للكل (المستحق)</button><button class="btn2" id="waAllLate">ابعت للكل (المتأخرين)</button></div>');}var _a1=document.getElementById('waAll');if(_a1)_a1.onclick=function(){waQueue('before')};var _a2=document.getElementById('waAllLate');if(_a2)_a2.onclick=function(){waQueue('late')};
     $$('[data-cf]').forEach(b=>b.onclick=()=>conflictModal(b.dataset.cf));
-    $$('[data-sent]').forEach(b=>b.onclick=()=>{const parts=b.dataset.sent.split('|');const kind=parts[0],cid=parts[1],date=parts[2];const c=S.customers.find(x=>x.id===cid);if(!c)return;const box=kind==='rm'?(c.rm=c.rm||{}):(c.rl=c.rl||{});if(box[date])delete box[date];else box[date]=todayISO();save();const y=window.scrollY;render();window.scrollTo(0,y)});
+    $$('[data-sent]').forEach(b=>b.onclick=()=>{const parts=b.dataset.sent.split('|');const kind=parts[0],cid=parts[1],date=parts[2];const c=S.customers.find(x=>x.id===cid);if(!c)return;const box=kind==='rm'?(c.rm=c.rm||{}):(c.rl=c.rl||{});if(box[date])delete box[date];else box[date]={at:todayISO(),kind:(kind==='rm'?'before':'late'),by:(ME&&ME.name)||''};save();const y=window.scrollY;render();window.scrollTo(0,y)});
   }else if(h.startsWith('#/customers')){
     $$('.chip[data-f]').forEach(c=>c.onclick=()=>{flt=c.dataset.f;pageN=60;render()});
     $$('.chip[data-bf]').forEach(c=>c.onclick=()=>{bf=c.dataset.bf;pageN=60;render()});
