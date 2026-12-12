@@ -149,7 +149,8 @@ body.inqmode header .back{display:none}
 <a href="#/reminders" data-k="rem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20a2 2 0 0 0 4 0"/></svg>تذكيرات</a>
 <a href="#/cheques" data-k="ch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M5 10h14M5 14h6"/></svg>شيكات</a>
 <a href="#/accounts" data-k="acc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 12h2m4 0h2M8 16h2m4 0h2"/></svg>الحساب</a>
-<a href="#/khaled" data-k="kz"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.5 3.5-7 8-7s8 2.5 8 7"/></svg>م خالد الزايات</a>
+<a href="#/leads" data-k="lead" id="navLeads"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V6a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z"/></svg>استفسارات</a>
+<a href="#/khaled" data-k="kz" id="navKz"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.5 3.5-7 8-7s8 2.5 8 7"/></svg>م خالد الزايات</a>
 </nav>
 <script>
 const KEY='zayat_installments_demo_v1';
@@ -2107,7 +2108,13 @@ function addCustModal(){
 }
 
 /* ---------- auth ---------- */
-function updateMeChip(){const b=document.getElementById('meBtn');const ob=document.getElementById('outBtn');if(ob)ob.style.display=ME?'block':'none';if(!b)return;if(!ME){b.style.display='none';return}b.style.display='block';b.textContent=isAdmin()?(ME.name||'الإدارة'):(ME.branch||ME.name||'')}
+function navRoles(){
+  try{
+    const kz=document.getElementById('navKz');if(kz)kz.style.display=isAdmin()?'':'none';
+    const ld=document.getElementById('navLeads');if(ld)ld.style.display='';
+  }catch(e){}
+}
+function updateMeChip(){navRoles();const b=document.getElementById('meBtn');const ob=document.getElementById('outBtn');if(ob)ob.style.display=ME?'block':'none';if(!b)return;if(!ME){b.style.display='none';return}b.style.display='block';b.textContent=isAdmin()?(ME.name||'الإدارة'):(ME.branch||ME.name||'')}
 document.addEventListener('click',function(ev){
   const t=ev.target;if(!t||t.id!=='outBtn')return;
   ev.preventDefault();
@@ -2218,6 +2225,7 @@ function showInqForm(){
     '<div class="card">'+
     '<label class="f">الاسم</label><input class="in sm" id="iqName" autocomplete="name" placeholder="اسمك">'+
     '<label class="f">رقم الموبايل</label><input class="in sm" id="iqPhone" type="tel" inputmode="tel" dir="ltr" autocomplete="tel" placeholder="01xxxxxxxxx">'+
+    '<label class="f">الفرع</label><select class="in sm" id="iqBr"><option value="">اختار الفرع</option><option value="العاشر من رمضان">العاشر من رمضان</option><option value="ديرب نجم">ديرب نجم</option></select>'+
     '<label class="f">بتدور على عربية إيه؟</label><input class="in sm" id="iqCar" placeholder="مثال: تويوتا كورولا 2020 أو أي حاجة تناسبك">'+
     '<label class="f">الميزانية</label><div class="opts" id="iqBud">'+INQ_BUDGETS.map(b=>'<div class="opt" data-bud="'+esc(b)+'">'+esc(b)+'</div>').join('')+'</div>'+
     '<label class="f">طريقة الدفع</label><div class="opts"><div class="opt" data-pay="كاش">كاش</div><div class="opt" data-pay="تقسيط">تقسيط</div></div>'+
@@ -2298,9 +2306,11 @@ async function inqSend(){
   E.textContent='';
   if(name.length<2){E.textContent='اكتب اسمك';return}
   if(phone.replace(/\D/g,'').length<9){E.textContent='راجع رقم الموبايل';return}
+  const br=(document.getElementById('iqBr').value||'').trim();
+  if(!br){E.textContent='اختار الفرع الأول';return}
   B.disabled=true;B.textContent='بيبعت…';
   try{
-    const _res=await rpc('inst_inq_submit',{p:{name:name,phone:phone,car:car,budget:INQ.budget,pay:INQ.pay,down:down,note:note,hp:hp}});
+    const _res=await rpc('inst_inq_submit',{p:{name:name,phone:phone,car:car,budget:INQ.budget,pay:INQ.pay,down:down,note:note,hp:hp,branch:br}});
     if(_res&&_res.spam){
       document.getElementById('app').innerHTML='<div class="inq"><div class="card"><div class="done">'+
         '<div class="ic">📩</div><div class="h">سجلنا استفسارك للمراجعة</div>'+
@@ -2314,6 +2324,7 @@ async function inqSend(){
     document.getElementById('app').innerHTML='<div class="inq"><div class="card"><div class="done">'+
       '<div class="ic">✅</div><div class="h">وصلنا استفسارك يا '+esc(name)+'</div>'+
       '<div class="p">سجّلنا اللي بتدور عليه: '+esc(car||'مش محدد')+' · ميزانية '+esc(INQ.budget||'مش محددة')+' · مقدم '+esc(down||'مش محدد')+'.</div>'+
+      '<div class="p">الفرع: <b>'+esc(br)+'</b></div>'+
       '<div class="p">حد من فريق أوتو زد هيكلمك على '+esc(phone)+' في أقرب وقت — وخلال ساعة في مواعيد العمل ('+waHoursTxt()+').</div>'+
       (waRestToday()?'<div class="sub" style="margin-top:8px">النهاردة يوم راحة، فالتواصل هيبقى أول يوم عمل.</div>':'')+
       inqOptsHtml(INQ.budget,down)+
@@ -2883,7 +2894,25 @@ const KZ_ST=['جديد','متابعة','معاينة','اتباع','ضاع'];
 const KZ_CSS='.kzhub{display:block;width:100%;text-align:right;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:10px;color:inherit;cursor:pointer}.kzhub b{display:block;font-size:19px}.kzhub span{display:block;color:var(--mut);font-size:14px;margin-top:3px}.kzhub i{float:left;font-style:normal;font-size:12px;color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:2px 8px}.kzlead{border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:8px;background:var(--card2)}.kzlead .t{display:flex;justify-content:space-between;gap:8px;font-weight:800;font-size:17px}.kzlead .m{color:var(--mut);font-size:14px;margin-top:4px;line-height:1.7}.kzst{font-size:12px;font-weight:800;border-radius:999px;padding:2px 10px;border:1px solid var(--line);white-space:nowrap}.kzst.s1{color:#8ab4f8}.kzst.s2{color:#f5dd9a}.kzst.s3{color:#c58af9}.kzst.s4{color:#81c995}.kzst.s5{color:#f28b82}.kzlead .a{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}.kzlead .a a,.kzlead .a button{font-size:14px;padding:7px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:inherit;font-weight:700;text-decoration:none;cursor:pointer}.kzlate{color:var(--bad);font-weight:800}';
 (function(){const s=document.createElement('style');s.textContent=KZ_CSS;document.head.appendChild(s)})();
 function kzSub(){const h=location.hash||'';const m=h.match(/^#\/khaled\/(\w+)/);return m?m[1]:''}
-async function kzLoad(kind){
+async function vLeads(){
+  if(!KZ.data.lead&&!KZ.loading.lead&&!KZ.err.lead)kzLoad('lead');
+  const all=(KZ.data.lead||[]).map(function(x){return Object.assign({id:x.id,branch:x.branch||x.doc.branch},x.doc)});
+  const mine=isAdmin()?all:all.filter(function(x){return String(x.branch||'')===String(ME.branch||'')});
+  const loading=KZ.loading.lead&&!(KZ.data.lead&&KZ.data.lead.length);
+  const err=KZ.err.lead;
+  const head='<div class="row" style="margin-bottom:10px"><h2 style="margin:0">الاستفسارات ('+mine.length+')</h2></div>'+
+    '<div class="sub">'+(isAdmin()?'كل الفروع':'فرعك بس: '+esc(ME.branch||''))+'</div>';
+  if(err&&!mine.length)return head+'<div class="card"><div class="sub">'+esc(err)+'</div></div>';
+  if(!mine.length)return head+'<div class="empty">'+(loading?'بيحمّل…':'مفيش استفسارات لسه')+'</div>';
+  return head+mine.map(function(l){
+    const wa='https://wa.me/20'+(String(l.phone||'').replace(/^0/,''))+'?text='+encodeURIComponent('السلام عليكم '+(l.name||'')+' — أوتو زد بخصوص استفسارك');
+    return '<div class="item"><div class="row"><div><div class="nm">'+esc(l.name||'')+' · <span class="sub">'+esc(l.branch||'')+'</span></div>'+
+      '<div class="veh">'+esc(l.car||'مش محدد')+' · '+(l.budgetTxt?esc(l.budgetTxt):'ميزانية مش محددة')+(l.down?' · مقدم '+esc(l.down):'')+'</div>'+
+      '<div class="sub">'+esc(l.at?String(l.at).replace('T',' '):'')+(l.notes?' · '+esc(l.notes):'')+'</div></div>'+
+      '<div style="display:flex;flex-direction:column;gap:6px"><a class="btn2" href="'+wa+'" target="_blank" rel="noopener" style="text-decoration:none;text-align:center">واتساب</a>'+
+      '<a class="btn2" href="tel:'+esc(l.phone||'')+'" style="text-decoration:none;text-align:center">اتصال</a></div></div></div>'}).join('');
+}
+function kzLoad(kind){
   if(KZ.loading[kind])return;KZ.loading[kind]=true;KZ.err[kind]=null;
   try{
     const d=await rpc('inst_kz_list',{p_token:TOKEN,p_kind:kind});
@@ -2897,7 +2926,7 @@ async function kzLoad(kind){
     if(!KZ.data[kind])KZ.data[kind]=[];
   }
   KZ.loading[kind]=false;
-  if((location.hash||'').startsWith('#/khaled'))render();
+  if((location.hash||'').startsWith('#/khaled')||(location.hash||'').startsWith('#/leads'))render();
 }
 async function kzSave(kind,id,doc){await rpc('inst_kz_save',{p_token:TOKEN,p_kind:kind,p_id:id,p_doc:doc});const a=KZ.data[kind]=KZ.data[kind]||[];const i=a.findIndex(x=>x.id===id);const row={id:id,branch:doc.branch||'',doc:doc};if(i>=0)a[i]=row;else a.unshift(row)}
 async function kzDel(kind,id){await rpc('inst_kz_del',{p_token:TOKEN,p_kind:kind,p_id:id});KZ.data[kind]=(KZ.data[kind]||[]).filter(x=>x.id!==id)}
@@ -3482,7 +3511,8 @@ function render(){
   else if(h.startsWith('#/reminders')){k='rem';html=vRem()}
   else if(h.startsWith('#/cheques')){k='ch';html=vCheques()}
   else if(h.startsWith('#/accounts')){k='acc';html=vAcc()}
-  else if(h.startsWith('#/khaled')){k='kz';html=vKhaled()}
+  else if(h.startsWith('#/leads')){k='lead';html=vLeads()}
+  else if(h.startsWith('#/khaled')){k='kz';html=isAdmin()?vKhaled():'<div class="card"><div class="lbl">القسم ده</div><div class="nm">لصاحب المعرض بس</div><div class="sub" style="margin-top:6px">مفيش صلاحية دخول للقسم ده من حسابك.</div></div>'}
   else if(h.startsWith('#/report')){k='home';html=vReport()}
   else if(h.startsWith('#/admin')){k='admin';html=vAdmin()}
   else html=vHome();
