@@ -628,6 +628,11 @@ function doLogout(msg){
   try{clearLocalData()}catch(e){}
   const b=document.getElementById('offbar');if(b)b.remove();
   try{const ob=document.getElementById('outBtn');if(ob){ob.style.display='none';ob.textContent='';ob.removeAttribute('title')}}catch(e){}
+  try{updateMeChip()}catch(e){}
+  try{syncChip()}catch(e){}
+  try{const mb=document.getElementById('meBtn');if(mb){mb.style.display='none';mb.textContent='';mb.removeAttribute('title')}}catch(e){}
+  try{const sc=document.getElementById('syncChip');if(sc){sc.style.display='none';sc.textContent='';sc.className='syncchip';sc.removeAttribute('title')}}catch(e){}
+  try{document.querySelectorAll('.syncchip').forEach(function(x){x.style.display='none';x.textContent=''})}catch(e){}
   try{document.title='أقساط وحسابات المعرض | أوتو زد'}catch(e){}
   showAuth(msg||'');
 }
