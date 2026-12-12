@@ -665,7 +665,7 @@ function remEmptyHtml(){
   (S.customers||[]).forEach(function(c){var i=info(c);if(i.status==='done')return;var it=i.items.find(function(x){return x.rem>0&&x.date>=t});if(it&&(!best||it.date<best.it.date))best={c:c,it:it}});
   if(!best)return '<div class="empty">مفيش أقساط جاية مسجلة.</div>';
   var dd=daysBetween(t,best.it.date);
-  return '<div class="empty">مفيش حد ميعاده خلال '+remDays+' أيام. أقرب قسط: '+esc(cname(best.c))+' يوم '+fmtD(best.it.date)+' (بعد '+dd+' يوم).</div>'
+  return '<div class="empty">مفيش حد ميعاده خلال '+remDays+' أيام. أقرب قسط: '+esc(cname(best.c))+' يوم '+fmtD(best.it.date)+' (بعد '+dd+(dd===2?' يومين':(dd<=10?' أيام':' يوم'))+').</div>'
 }
 function dueDateModal(c,n){
   if(!can('customers','edit'))return deny();
@@ -1289,7 +1289,7 @@ function lateReminders(){const t=todayISO();
  return `<h2 id="lateTitle">المتأخرين (${L.length})</h2><p class="sub">متابعة يدوية. علامة بعتّ مش إثبات إرسال أو سداد.</p>${L.map(({c,i})=>{const ld=i.items.find(x=>x.rem>0).date;const k='rl|'+c.id+'|'+ld;const _dv=c.rl&&c.rl[ld];const done=(_dv&&typeof _dv==='object')?_dv.at:_dv;const dAt=done;return `<div class="item"><div class="nm">${esc(cname(c))}${c.blocked?' <span class="badge b-bad">محظور</span>':''}</div><div class="veh">${esc(c.branch)} · متأخر ${i.daysLate} يوم</div>${c.note?`<div class="sub" style="color:var(--warn)">${esc(c.note)}</div>`:''}<b class="neg">${fmt(i.overdue)} ج.م</b><div class="row" style="margin-top:10px;flex-wrap:wrap"><a class="btn2" style="color:inherit;text-decoration:none" href="${dAt===todayISO()?'#':waRemind(c,i)}" target="_blank" rel="noopener">تذكير واتساب</a><button class="btn2" data-sent="${esc(k)}">${done?'بعتّ ✔':'بعتّ'}</button><a href="#/customer/${c.id}" class="sub">ملف العميل</a></div></div>`}).join('')||'<div class="empty">مفيش متأخرين</div>'}`;
 }
 
-const WA_BEFORE=(c,it)=>{var dd=daysBetween(todayISO(),it.date);var when=dd<=0?'النهارده':(dd===1?'بكرة':'فاضل '+dd+' أيام');return 'أهلاً يا '+cname(c)+'، معاك أوتو زد للسيارات. '+when+' على قسط '+((c.vehicle&&c.vehicle.model)||'العربية')+' — '+fmt(it.rem)+' ج.م، ميعاده '+fmtD(it.date)+'. لو حابب تظبط الميعاد أو محتاج أي حاجة، كلمنا في أي وقت. شكراً.'};
+const WA_BEFORE=(c,it)=>{var dd=daysBetween(todayISO(),it.date);var when=dd<=0?'النهارده':(dd===1?'بكرة':(dd===2?'فاضل يومين':(dd<=10?'فاضل '+dd+' أيام':'فاضل '+dd+' يوم')));return 'أهلاً يا '+cname(c)+'، معاك أوتو زد للسيارات. '+when+' على قسط '+((c.vehicle&&c.vehicle.model)||'العربية')+' — '+fmt(it.rem)+' ج.م، ميعاده '+fmtD(it.date)+'. لو حابب تظبط الميعاد أو محتاج أي حاجة، كلمنا في أي وقت. شكراً.'};
 const WA_LATE=(c,i)=>{var it=(i.items||[]).find(function(x){return x.rem>0})||{};return 'أهلاً يا '+cname(c)+'، معاك أوتو زد للسيارات. قسط '+((c.vehicle&&c.vehicle.model)||'العربية')+' — '+fmt(it.rem)+' ج.م، اللي كان ميعاده '+fmtD(it.date)+'، لسه مستحق وفات عليه '+i.daysLate+' يوم. لو فيه ظرف، كلمنا ونظبطها مع بعض. شكراً.'};
 const waLink=(c,txt)=>'https://wa.me/'+waNum(c.phone)+'?text='+encodeURIComponent(txt);
 const waDue=(c,it)=>waLink(c,WA_BEFORE(c,it));
