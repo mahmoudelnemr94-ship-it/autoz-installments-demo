@@ -2567,6 +2567,14 @@ function showCalc(){
   window.scrollTo(0,0);
 }
 async function boot(){
+  try{
+    if(!document.getElementById('buildTag')){
+      var _bt=document.createElement('div');_bt.id='buildTag';
+      _bt.style.cssText='position:fixed;bottom:2px;left:10px;font-size:10px;color:#55627d;z-index:5;pointer-events:none';
+      _bt.textContent='إصدار '+BUILD;
+      document.body.appendChild(_bt);
+    }
+  }catch(e){}
   if(carRoute()){showCar((location.hash||'').split('/')[2]);return}
   if(calcRoute()){showCalc();return}
   if(inqRoute()){
@@ -3718,7 +3726,6 @@ function render(){
   else if(h.startsWith('#/admin')){k='admin';html=vAdmin()}
   else html=vHome();
   app.innerHTML=html;updateMeChip();applyPerms();
-  try{app.insertAdjacentHTML('beforeend','<div style="text-align:center;font-size:11px;color:var(--mut);padding:14px 0 80px;opacity:.75">إصدار '+BUILD+'</div>')}catch(e){}
   document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.k===k));
   document.getElementById('backBtn').style.display=(h.startsWith('#/customer/')||h.startsWith('#/report')||/^#\/khaled\/\w/.test(h))?'':'none';
   bind(h);
