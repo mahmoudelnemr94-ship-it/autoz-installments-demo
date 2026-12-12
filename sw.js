@@ -1,6 +1,6 @@
 /* Service Worker — أوتو زد للأقساط
    بيخلي التطبيق يفتح من غير نت، والبيانات نفسها بتتخزن في IndexedDB جوه الصفحة. */
-const VER = 'kz20-1';
+const VER = 'kz29-1';
 const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', function (e) {
