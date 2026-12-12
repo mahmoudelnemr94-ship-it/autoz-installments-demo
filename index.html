@@ -141,7 +141,7 @@ body.inqmode header .back{display:none}
 <button class="me" id="meBtn"></button>
 <button class="back" id="backBtn" style="display:none">رجوع ›</button>
 </header>
-<main id="app"></main>
+<main id="app"><noscript><div style="padding:24px;text-align:center;color:#eef2f7;font-family:Tahoma,Arial,sans-serif"><b style="font-size:20px">لازم تفعّل الجافاسكريبت</b><br><br>من إعدادات المتصفح فعّل الجافاسكريبت وافتح الصفحة تاني، أو ابعت استفسارك على رقم المعرض على واتساب.</div></noscript></main>
 <nav id="nav">
 <a href="#/" data-k="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 3l9 8M5 10v10h14V10"/></svg>اليوم</a>
 <a href="#/customers" data-k="cust"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 5a3.5 3.5 0 0 1 0 7M18 14c2.5.5 3.5 2.5 3.5 6"/></svg>العملاء</a>
@@ -2100,17 +2100,47 @@ async function inqSend(){
   }
 }
 
+/* شبكة أمان: لو الصفحة مافتحتش لأي سبب، لازم العميل يشوف رسالة مفهومة مش شاشة سودة */
+window.__kzErr=function(msg){
+  try{
+    const a=document.getElementById('app');
+    if(!a||a.getAttribute('data-fail'))return;
+    if(a.innerHTML.replace(/\s/g,'').length>40)return;
+    a.setAttribute('data-fail','1');
+    const esc=function(x){return String(x==null?'':x).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
+    a.innerHTML='<div class="inq"><div class="card" style="text-align:center">'+
+      '<div style="font-size:42px;line-height:1">⚠️</div>'+
+      '<div style="font-size:21px;font-weight:800;margin-top:10px">الصفحة مش فتحت</div>'+
+      '<div class="sub" style="margin-top:10px;line-height:1.9">اضغط «تحديث الصفحة». لو لسه مش فتحت، ابعت استفسارك على نفس رقم المعرض على واتساب وهنكلمك.</div>'+
+      '<button class="btn" style="margin-top:14px" onclick="location.reload()">تحديث الصفحة</button>'+
+      '<div class="sub" style="margin-top:12px;font-size:12px;opacity:.65">'+esc(String(msg||'').slice(0,120))+'</div>'+
+      '</div></div>';
+    window.scrollTo(0,0);
+  }catch(e){}
+};
+window.addEventListener('error',function(ev){try{window.__kzErr((ev&&(ev.message||''))||'خطأ في الصفحة')}catch(e){}});
+window.addEventListener('unhandledrejection',function(ev){try{window.__kzErr((ev&&ev.reason&&(ev.reason.message||ev.reason))||'خطأ في الصفحة')}catch(e){}});
+
 async function boot(){
   if(inqRoute()){
-    const t=localStorage.getItem(TOK_KEY);
-    if(t){
-      try{
-        const st=await rpc('inst_status');
-        if(st&&st.setup){TOKEN=t;ME=await rpc('inst_me',{p_token:t});updateMeChip()}
-        else{TOKEN=null;localStorage.removeItem(TOK_KEY)}
-      }catch(e){TOKEN=null;ME=null;localStorage.removeItem(TOK_KEY)}
-    }
-    showInqForm();return;
+    showInqForm();                        /* الفورم بيظهر فورًا من غير أي انتظار للشبكة */
+    try{
+      const t=localStorage.getItem(TOK_KEY);
+      if(t){
+        rpc('inst_status').then(function(st){
+          if(st&&st.setup){
+            TOKEN=t;
+            return rpc('inst_me',{p_token:t}).then(function(u){
+              ME=u;updateMeChip();
+              const f=document.querySelector('.inq .foot');
+              if(f&&!document.getElementById('iqBack'))f.insertAdjacentHTML('beforeend','<br><a href="#" id="iqBack" style="color:#8ab4f8;text-decoration:none">رجوع للسيستم</a>');
+            });
+          }
+          TOKEN=null;localStorage.removeItem(TOK_KEY);
+        }).catch(function(){TOKEN=null;ME=null;try{localStorage.removeItem(TOK_KEY)}catch(e){}});
+      }
+    }catch(e){}
+    return;
   }
   document.body.classList.add('auth');
   await hydrate();
@@ -3402,6 +3432,12 @@ registerSW();
 })();
 
 boot();
+setTimeout(function(){
+  try{
+    const a=document.getElementById('app');
+    if(a&&a.innerHTML.replace(/\s/g,'').length<8)window.__kzErr('مفيش استجابة من الصفحة');
+  }catch(e){}
+},7000);
 </script>
 </body>
 </html>
