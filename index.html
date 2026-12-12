@@ -138,6 +138,7 @@ body.inqmode header .back{display:none}
 <svg class="logo" viewBox="0 0 40 46"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f8fafc"/><stop offset=".5" stop-color="#9aa7bd"/><stop offset="1" stop-color="#e3e8ef"/></linearGradient></defs><path d="M20 2 37 8v14c0 11-8 18-17 22C11 40 3 33 3 22V8z" fill="#0a0f19" stroke="url(#g)" stroke-width="3"/><path d="M12 15h16l-12 16h12" fill="none" stroke="url(#g)" stroke-width="3.4" stroke-linejoin="round"/></svg>
 <div><div class="t1">أوتو زد لتجارة السيارات</div><div class="t2">الزيات موتورز · ديرب نجم · العاشر من رمضان</div></div>
 <span class="syncchip" id="syncChip"></span>
+<button class="me" id="outBtn" style="display:none;color:#ff9a9a" title="خروج">خروج</button>
 <button class="me" id="meBtn"></button>
 <button class="back" id="backBtn" style="display:none">رجوع ›</button>
 </header>
@@ -572,12 +573,54 @@ function startPoll(){
     }
   });
 }
+function clearLocalData(){
+  /* خروج = مفيش أي بيانات عملاء تفضل على الجهاز */
+  try{localStorage.removeItem(CACHE_KEY)}catch(e){}
+  try{localStorage.removeItem('zayat_xl_last')}catch(e){}
+  try{localStorage.removeItem('zayat_annual')}catch(e){}
+  try{Object.keys(localStorage).forEach(function(k){if(k.indexOf('zayat_')===0&&k!==TOK_KEY)localStorage.removeItem(k)})}catch(e){}
+  S={customers:[],cheques:[],expenses:[]};RECEIPTS=[];PUSHED={customers:{},cheques:{},expenses:{}};
+  try{indexedDB.deleteDatabase(IDB_NAME)}catch(e){}
+  try{caches.keys().then(function(ks){ks.forEach(function(k){caches.delete(k)})})}catch(e){}
+}
 function doLogout(msg){
   NODATA=false;SAFE=false;setStale(false);
   TOKEN=null;ME=null;localStorage.removeItem(TOK_KEY);clearInterval(pollTimer);
+  try{clearLocalData()}catch(e){}
   const b=document.getElementById('offbar');if(b)b.remove();
   showAuth(msg||'');
 }
+async function safeLogout(msg,silent){
+  let pend=0;
+  try{ if(navigator.onLine){ await flush(); } }catch(e){}
+  try{ pend=(await idbAll('outbox')).length }catch(e){}
+  const tk=TOKEN;
+  if(pend>0&&!silent){
+    if(!confirm('فيه '+pend+' تعديل لسه ما اترفعش للسيرفر. لو خرجت هتضيع. أخرج برضه؟'))return false;
+  }
+  if(pend>0&&silent){
+    /* خروج تلقائي: مانمسحش تعديلات لسه ما اترفعتش */
+    TOKEN=null;NODATA=false;SAFE=false;setStale(false);clearInterval(pollTimer);
+    try{await rpc('inst_logout',{p_token:tk})}catch(e){}
+    localStorage.removeItem(TOK_KEY);
+    showAuth((msg||'')+' — فيه '+pend+' تعديل محفوظ على الجهاز هيترفع لما تسجل دخول وتفتح النت.');
+    return true;
+  }
+  TOKEN=null;
+  try{await rpc('inst_logout',{p_token:tk})}catch(e){}
+  doLogout(msg||'');
+  return true;
+}
+/* قفل تلقائي بعد ساعة من غير أي لمس للجهاز */
+const IDLE_MS=60*60*1000;
+let lastAct=Date.now();
+['click','keydown','touchstart','input','scroll','pointerdown'].forEach(function(ev){document.addEventListener(ev,function(){lastAct=Date.now()},{passive:true})});
+setInterval(function(){
+  if(!TOKEN)return;
+  if(Date.now()-lastAct>IDLE_MS){
+    safeLogout('الجلسة اتقفلت لوحدها بعد ساعة من غير استخدام. سجّل الدخول تاني.',true);
+  }
+},30000);
 
 /* ---------- calculations ---------- */
 function cname(c){return (c&&c.name&&String(c.name).trim())?String(c.name).trim():'بدون اسم'}
@@ -1954,7 +1997,12 @@ function addCustModal(){
 }
 
 /* ---------- auth ---------- */
-function updateMeChip(){const b=document.getElementById('meBtn');if(!b)return;if(!ME){b.style.display='none';return}b.style.display='block';b.textContent=isAdmin()?(ME.name||'الإدارة'):(ME.branch||ME.name||'')}
+function updateMeChip(){const b=document.getElementById('meBtn');const ob=document.getElementById('outBtn');if(ob)ob.style.display=ME?'block':'none';if(!b)return;if(!ME){b.style.display='none';return}b.style.display='block';b.textContent=isAdmin()?(ME.name||'الإدارة'):(ME.branch||ME.name||'')}
+document.addEventListener('click',function(ev){
+  const t=ev.target;if(!t||t.id!=='outBtn')return;
+  ev.preventDefault();
+  safeLogout('',false);
+});
 async function enterApp(){
   document.body.classList.remove('inqmode');
   document.body.classList.remove('auth');
@@ -2178,7 +2226,7 @@ function meMenu(){
   const q=id=>d.querySelector('#'+id);
   if(q('mAdmin'))q('mAdmin').onclick=()=>{d.remove();location.hash='#/admin'};
   q('mPass').onclick=()=>{d.remove();passModal()};
-  q('mOut').onclick=async()=>{d.remove();try{await rpc('inst_logout',{p_token:TOKEN})}catch(e){}doLogout('')};
+  q('mOut').onclick=async()=>{d.remove();await safeLogout('',false)};
 }
 function passModal(){
   const d=modal(`<h3>تغيير كلمة السر</h3>
