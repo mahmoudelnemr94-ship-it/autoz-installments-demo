@@ -2895,7 +2895,8 @@ const KZ_CSS='.kzhub{display:block;width:100%;text-align:right;background:var(--
 (function(){const s=document.createElement('style');s.textContent=KZ_CSS;document.head.appendChild(s)})();
 function kzSub(){const h=location.hash||'';const m=h.match(/^#\/khaled\/(\w+)/);return m?m[1]:''}
 function vLeads(){
-  if(!KZ.data.lead&&!KZ.loading.lead&&!KZ.err.lead)kzLoad('lead');
+  KZ.fetched=KZ.fetched||{};
+  if(!KZ.fetched.lead&&!KZ.loading.lead){KZ.fetched.lead=1;kzLoad('lead')}
   const all=(KZ.data.lead||[]).map(function(x){return Object.assign({id:x.id,branch:x.branch||x.doc.branch},x.doc)});
   const mine=isAdmin()?all:all.filter(function(x){return String(x.branch||'')===String(ME.branch||'')});
   const loading=KZ.loading.lead&&!(KZ.data.lead&&KZ.data.lead.length);
