@@ -3159,6 +3159,7 @@ function rptOpen(){
 /* ---------- router ---------- */
 const app=document.getElementById('app');
 function render(){
+  if(inqRoute())return;   /* فورم الاستفسارات مفتوح: التحديث التلقائي مايمسحوش */
   if(!TOKEN)return;
   if(NODATA){const a=document.getElementById('app');a.innerHTML=noDataHtml();const rb=document.getElementById('ndRetry');if(rb)rb.onclick=()=>{NODATA=false;enterApp()};const bb=document.getElementById('backBtn');if(bb)bb.style.display='none';return}
   const h=location.hash||'#/';let k='home',html;
