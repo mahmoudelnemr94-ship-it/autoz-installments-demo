@@ -536,6 +536,8 @@ function applyLoad(d,full){
       }
     }
   }
+  /* السيرفر بيشيل payments من المستند: لازم كل عميل يبقى عنده مصفوفة */
+  (S.customers||[]).forEach(function(c){if(!Array.isArray(c.payments))c.payments=[]});
   /* الدفعات بقت سجلات مستقلة: بنلزقها في العميل بتاعها */
   if(Array.isArray(d.payments)&&d.payments.length){
     for(const p of d.payments){
@@ -569,7 +571,7 @@ function startPoll(){
       const changed=(d.customers||[]).length+(d.cheques||[]).length+(d.expenses||[]).length+(d.receipts||[]).length+(d.users||[]).length>0;
       if(changed){applyLoad(d,false);NODATA=false;render()}else if(NODATA){NODATA=false;render()}
       setNet(true);
-    }catch(e){if(!isAuthErr(e)){setNet(false,netMsgFor(e));if(!hasLocalData()){NODATA=true;render()}}if(isAuthErr(e))doLogout('الجلسة انتهت، سجّل الدخول تاني')}
+    }catch(e){if(!isAuthErr(e)){const extra=(e&&e.status)?'':' — '+(String((e&&e.message)||e).slice(0,80));setNet(false,netMsgFor(e)+extra);if(!hasLocalData()){NODATA=true;render()}}if(isAuthErr(e))doLogout('الجلسة انتهت، سجّل الدخول تاني')}
   },3000);
   document.addEventListener('visibilitychange',function(){
     if(!document.hidden&&TOKEN&&!flushing){
@@ -1203,7 +1205,7 @@ function schedule(c){
     amounts=[];for(let k=1;k<=n;k++)amounts.push(k<n?mo:last);
   }
   for(let k=1;k<=n;k++)items.push({n:k,label:'القسط '+k,date:(ov[k]||addMonths(y,m,k-1,c.dueDay)),amount:(amounts?amounts[k-1]:c.monthly)});
-  let pool=c.payments.reduce((s,p)=>s+p.amount,0);
+  let pool=(c.payments||[]).reduce((s,p)=>s+(Number(p.amount)||0),0);
   const t=todayISO();let nextFound=false;
   items.forEach(it=>{it.paid=Math.min(it.amount,pool);pool-=it.paid;it.rem=it.amount-it.paid;
     it.state=it.rem<0.005?'paid':(it.date<t?'late':(it.paid>0?'part':'fut'));
@@ -1213,7 +1215,7 @@ function schedule(c){
 }
 function info(c){
   const items=schedule(c),t=todayISO();
-  const paid=c.payments.reduce((s,p)=>s+p.amount,0),total=saleTotal(c),remaining=total-paid;
+  const paid=(c.payments||[]).reduce((s,p)=>s+(Number(p.amount)||0),0),total=saleTotal(c),remaining=total-paid;
   const lateItems=items.filter(i=>i.date<t&&i.rem>0);
   const overdue=lateItems.reduce((s,i)=>s+i.rem,0);
   const nextItem=items.find(i=>i.rem>0);
