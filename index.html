@@ -2099,7 +2099,8 @@ function addCustModal(){
         return;
       }
       S.customers=S.customers.filter(function(x){return x.id!==c.id});
-      showRetry('ماحفظتش على السيرفر: '+(rr.err||'سبب غير معروف')+' — البيانات اللي كتبتها لسه في الشاشة.');
+      try{console.warn('[save-customer] فشل الحفظ:',(rr&&rr.err)||'')}catch(_e){}
+      showRetry('مش قادرين نحفظ على السيرفر دلوقتي — البيانات اللي كتبتها لسه في الشاشة. دوس «جرّب الحفظ تاني»، ولو المشكلة فضلت كلم المسؤول.');
     };
     await doSave();
   };
@@ -2331,7 +2332,8 @@ async function inqSend(){
       E.appendChild(_rb);
       return;
     }
-    E.textContent=_m||'ماحصلش الإرسال، جرّب تاني';
+    try{console.warn('[inq-submit]',_m)}catch(_e){}
+    E.textContent=(/[A-Za-z]{3,}/.test(_m))?'ماحصلش الإرسال، جرّب تاني بعد شوية':(_m||'ماحصلش الإرسال، جرّب تاني');
   }
 }
 
