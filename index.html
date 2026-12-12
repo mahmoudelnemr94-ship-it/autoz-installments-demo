@@ -273,8 +273,19 @@ async function rpc(fn,args){
   return j;
 }
 const isAuthErr=e=>!!e&&(e.status===403||e.status===401)&&/الجلسة|auth|JWT|token/i.test(String(e.message||''));
+function errDetail(e){
+  if(!e)return '';
+  const bits=[];
+  if(e.code)bits.push('كود '+e.code);
+  if(e.status)bits.push('HTTP '+e.status);
+  const m=String(e.message||'').trim();if(m)bits.push(m);
+  if(e.details)bits.push(String(e.details).slice(0,80));
+  if(e.hint)bits.push(String(e.hint).slice(0,60));
+  return bits.join(' · ').slice(0,220);
+}
 function netMsgFor(e){
-  if(!e||!e.status||e.status>=500)return 'مش قادرين نوصل لقاعدة البيانات دلوقتي. بياناتك اللي على الجهاز زي ما هي، ومفيش حاجة اتمسحت ولا اتغيرت. لو المشكلة كملت، ممكن يكون المشروع متوقف (Paused) ومحتاج يتعمله Resume من لوحة Supabase.';
+  if(e&&e.message&&!e.status)return 'حصل خطأ في الصفحة — اضغط تحديث. ('+errDetail(e)+')';
+  if(!e||!e.status||e.status>=500)return 'مش قادرين نوصل لقاعدة البيانات دلوقتي. بياناتك اللي على الجهاز زي ما هي، ومفيش حاجة اتمسحت ولا اتغيرت.'+(e?' ('+errDetail(e)+')':'');
   return 'السيرفر مش راضي يرد دلوقتي ('+e.status+'). بياناتك محفوظة ومفيش حاجة اتمسحت.';
 }
 
