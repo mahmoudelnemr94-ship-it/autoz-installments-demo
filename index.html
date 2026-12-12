@@ -2084,7 +2084,7 @@ function addCustModal(){
       const rr=await saveNow(c);
       sBtn.disabled=false;sBtn.textContent='حفظ العميل';
       if(rr.ok){finish();return}
-      const offline=(rr.net===true)||(typeof navigator!=='undefined'&&navigator.onLine===false);
+      const offline=(typeof navigator!=='undefined'&&navigator.onLine===false);
       if(offline){
         let qok=false;
         try{await idbPut('outbox','customers:'+c.id,{col:'customers',id:c.id,doc:c,ts:Date.now()});qok=true}catch(_e){qok=false}
