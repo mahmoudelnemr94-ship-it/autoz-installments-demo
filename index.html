@@ -1908,7 +1908,7 @@ function vQuote(id){
    row('عدد الشهور',q.months+' شهر')+
    row('القسط الشهري',fmt(q.monthly)+' ج.م',true)+
    row('إجمالي التقسيط',fmt(q.total)+' ج.م',true)+
-   row('نسبة الفايدة',fmtPct(q.rate)+'% ('+esc(rateTxt(c)||'')+')')+
+   row('نسبة الفايدة',esc(rateTxt(c)||(fmtPct(q.rate)+'%')))+
    row('تاريخ العرض',fmtD(today))+
    row('صالح لحد',fmtD(valid))+
    '</table>'+
@@ -2450,7 +2450,7 @@ function showCalc(){
     '<label class="f">عدد الشهور</label><div class="opts" id="clMonths">'+[12,24,36,48,60].map(function(m,i){return '<span class="opt'+(i===1?' on':'')+'" data-m="'+m+'">'+m+'</span>'}).join('')+'</div>'+
     '<div id="clOut" style="margin-top:16px"><div class="sub">اكتب سعر العربية والمقدم.</div></div>'+
     '</div>'+
-    '<div class="row" style="gap:8px;margin-top:12px"><a class="btn send" style="display:block;text-align:center;text-decoration:none;flex:1;padding:16px" href="#/inq">ابعت استفسار</a>'+
+    '<style>@media(max-width:420px){#clCtas{flex-direction:column}}</style><div class="row" id="clCtas" style="gap:8px;margin-top:12px"><a class="btn send" style="display:block;text-align:center;text-decoration:none;flex:1;padding:16px" href="#/inq">ابعت استفسار</a>'+
     '<a class="btn2" id="clWa" style="flex:1;text-align:center;text-decoration:none;padding:16px" target="_blank" rel="noopener" href="https://wa.me/201555758081">كلمنا واتساب</a></div>'+
     '<div class="foot">الأرقام تقديرية وبتتأكد على العربية المتاحة. مواعيد العمل ('+waHoursTxt()+').</div>'+
     '</div>';
