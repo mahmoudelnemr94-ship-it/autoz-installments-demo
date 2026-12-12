@@ -2026,6 +2026,7 @@ async function enterApp(){
   if(isAdmin())setTimeout(xlAutoWeekly,4000);
 }
 async function showAuth(msg){
+  if(!TOKEN){try{clearLocalData()}catch(e){}}
   document.body.classList.remove('inqmode');
   document.body.classList.add('auth');
   const el=document.getElementById('app');
