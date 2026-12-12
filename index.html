@@ -569,6 +569,22 @@ function applyLoad(d,full){
     if(i>=0)RECEIPTS[i]=r;else RECEIPTS.push(r);
   }
   LASTSYNC=d.server_time||LASTSYNC;
+  /* إصلاح: نعيد بناء «إيه اللي اترفع» من بيانات السيرفر بعد أي تحميل ناجح،
+     ونسيب أي تعديل محلي مش مطابق للسيرفر (لسه محتاج رفع) حاله زي ما هو. */
+  try{
+    ['customers','cheques','expenses'].forEach(function(col){
+      (d[col]||[]).forEach(function(r){
+        if(!r||!r.doc)return;
+        if(PEND[col]&&PEND[col][r.id])return;
+        const cur=(S[col]||[]).find(function(x){return x.id===r.id});
+        if(!cur)return;
+        if(docKey(cur)===docKey(r.doc)){
+          PUSHED[col][r.id]=docKey(cur);
+          if(col==='customers'&&r.rev!=null)REVS[r.id]=Number(r.rev);
+        }
+      });
+    });
+  }catch(e){}
   ALLC=null;
   saveSnapshot();
   syncChip();
