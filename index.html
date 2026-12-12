@@ -375,7 +375,7 @@ async function hydrate(){
     }
     /* اللي على الجهاز بيتحسب مرفوع إلا اللي في الطابور، عشان العدّاد مايكدبش */
     ['customers','cheques','expenses'].forEach(function(col){
-      (S[col]||[]).forEach(function(d){PUSHED[col][d.id]=JSON.stringify(d)});
+      (S[col]||[]).forEach(function(d){PUSHED[col][d.id]=docKey(d)});
     });
     const q=await idbAll('outbox');
     q.forEach(function(it){
@@ -485,7 +485,7 @@ async function flush(){
     /* 2) الفروق الحالية في الذاكرة */
     for(const col of ['customers','cheques','expenses']){
       for(const doc of (S[col]||[])){
-        const js=JSON.stringify(doc);
+        const js=docKey(doc);
         if(PUSHED[col][doc.id]===js)continue;
         PEND[col][doc.id]=true;
         await idbPut('outbox',col+':'+doc.id,{col:col,id:doc.id,doc:doc,ts:Date.now()});
